@@ -1,0 +1,8 @@
+(def main ()
+  (requires true)
+  (ensures (= ret 0))
+  (let line (readLine)
+    (if (= line "")
+      0
+      (let x (print line)
+        (main)))))

@@ -1,0 +1,5 @@
+(def main ()
+  (requires true)
+  (ensures (= ret 0))
+  (print "hello, world")
+  0)

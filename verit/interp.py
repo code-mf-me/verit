@@ -1,0 +1,146 @@
+"""Tree-walking interpreter with runtime contract checks.
+
+Used by tests and as the reference semantics. The native binary enforces the
+same contracts at run time (see codegen).
+"""
+from __future__ import annotations
+
+import sys
+from typing import Any, TextIO
+
+from .errors import VeritError
+
+
+class RuntimeFailure(Exception):
+    def __init__(self, error: VeritError):
+        super().__init__(error.message)
+        self.error = error
+
+
+class Interp:
+    def __init__(self, module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout):
+        self.fns = {f["name"]: f for f in module}
+        self.stdin = stdin
+        self.stdout = stdout
+
+    def call(self, name: str, args: list[Any]) -> Any:
+        fn = self.fns.get(name)
+        if fn is None:
+            raise RuntimeFailure(VeritError("UNKNOWN_FN", f"call to unknown function '{name}'"))
+        params = fn["params"]
+        if len(args) != len(params):
+            raise RuntimeFailure(VeritError("ARITY", f"{name} expects {len(params)} args, got {len(args)}", node=fn.get("id")))
+        env = dict(zip(params, args))
+        for req in fn.get("requires", []):
+            if not _truthy(self.eval_expr(req, env)):
+                raise RuntimeFailure(VeritError("REQUIRES_FAIL", f"requires violated for inputs {args}", node=req.get("id"), detail={"inputs": [str(a) for a in args]}))
+        ret = None
+        for e in fn["body"]:
+            ret = self.eval_expr(e, env)
+        env["ret"] = ret
+        for ens in fn.get("ensures", []):
+            if not _truthy(self.eval_expr(ens, env)):
+                raise RuntimeFailure(VeritError("ENSURES_FAIL", f"ensures violated for inputs {args}", node=ens.get("id"), detail={"inputs": [str(a) for a in args], "ret": str(ret)}))
+        return ret
+
+    def eval_expr(self, x: dict, env: dict[str, Any]) -> Any:
+        k = x["kind"]
+        if k == "num":
+            return x["value"]
+        if k == "bool":
+            return x["value"]
+        if k == "str":
+            return x["value"]
+        if k == "var":
+            name = x["name"]
+            if name not in env:
+                raise RuntimeFailure(VeritError("UNBOUND_VAR", f"unknown identifier '{name}'", node=x.get("id")))
+            return env[name]
+        if k == "binop":
+            return self._binop(x, env)
+        if k == "begin":
+            ret = None
+            for e in x["body"]:
+                ret = self.eval_expr(e, env)
+            return ret
+        if k == "if":
+            c = self.eval_expr(x["cond"], env)
+            if not isinstance(c, bool):
+                raise RuntimeFailure(VeritError("TYPE_MISMATCH", "if condition must be bool", node=x["cond"].get("id")))
+            return self.eval_expr(x["then"] if c else x["otherwise"], env)
+        if k == "let":
+            v = self.eval_expr(x["value"], env)
+            return self.eval_expr(x["body"], env | {x["name"]: v})
+        if k == "app":
+            return self._app(x, env)
+        raise RuntimeFailure(VeritError("BAD_NODE", f"cannot evaluate node kind {k!r}", node=x.get("id")))
+
+    def _binop(self, x: dict, env: dict) -> Any:
+        op = x["op"]
+        if op == "and":
+            return bool(self.eval_expr(x["lhs"], env)) and bool(self.eval_expr(x["rhs"], env))
+        if op == "or":
+            return bool(self.eval_expr(x["lhs"], env)) or bool(self.eval_expr(x["rhs"], env))
+        if op == "not":
+            return not self.eval_expr(x["lhs"], env)
+        l = self.eval_expr(x["lhs"], env)
+        r = self.eval_expr(x["rhs"], env)
+        if op == "+":
+            return l + r
+        if op == "-":
+            return l - r
+        if op == "*":
+            return l * r
+        if op == "%":
+            if r == 0:
+                raise RuntimeFailure(VeritError("DIV_ZERO", "modulo by zero", node=x.get("id")))
+            return l % r
+        if op == "<":
+            return l < r
+        if op == "<=":
+            return l <= r
+        if op == ">":
+            return l > r
+        if op == ">=":
+            return l >= r
+        if op == "=":
+            return l == r
+        if op == "!=":
+            return l != r
+        raise RuntimeFailure(VeritError("BAD_OP", f"unknown operator '{op}'", node=x.get("id")))
+
+    def _app(self, x: dict, env: dict) -> Any:
+        name = x["fn"]
+        args = [self.eval_expr(a, env) for a in x["args"]]
+        if name == "print":
+            self.stdout.write(args[0] + "\n")
+            return 0
+        if name == "readLine":
+            line = self.stdin.readline()
+            return "" if line == "" else line.rstrip("\n")
+        if name == "readFile":
+            with open(args[0], "r", encoding="utf-8") as f:
+                return f.read()
+        if name == "writeFile":
+            with open(args[0], "w", encoding="utf-8") as f:
+                f.write(args[1])
+            return 0
+        if name == "len":
+            return len(args[0])
+        if name == "at":
+            return args[0][args[1]]
+        if name == "str":
+            return str(args[0])
+        if name in self.fns:
+            return self.call(name, args)
+        raise RuntimeFailure(VeritError("UNKNOWN_FN", f"call to unknown function '{name}'", node=x.get("id")))
+
+
+def _truthy(v: Any) -> bool:
+    if isinstance(v, bool):
+        return v
+    raise RuntimeFailure(VeritError("TYPE_MISMATCH", "condition must be bool"))
+
+
+def run_module(module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> Any:
+    return Interp(module, stdin, stdout).call("main", [])

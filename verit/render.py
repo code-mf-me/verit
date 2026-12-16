@@ -1,0 +1,40 @@
+"""Render the canonical AST back to surface s-expression text (a projection)."""
+from __future__ import annotations
+
+import json
+
+
+def render_expr(x: dict) -> str:
+    k = x["kind"]
+    if k == "num":
+        return str(x["value"])
+    if k == "bool":
+        return "true" if x["value"] else "false"
+    if k == "str":
+        return json.dumps(x["value"])
+    if k == "var":
+        return x["name"]
+    if k == "binop":
+        if "rhs" in x:
+            return f'({x["op"]} {render_expr(x["lhs"])} {render_expr(x["rhs"])})'
+        return f'(not {render_expr(x["lhs"])})'
+    if k == "begin":
+        return "(begin " + " ".join(render_expr(e) for e in x["body"]) + ")"
+    if k == "if":
+        return f'(if {render_expr(x["cond"])} {render_expr(x["then"])} {render_expr(x["otherwise"])})'
+    if k == "let":
+        return f'(let {x["name"]} {render_expr(x["value"])} {render_expr(x["body"])})'
+    if k == "app":
+        inner = " ".join(render_expr(a) for a in x["args"])
+        return f'({x["fn"]} {inner})' if inner else f'({x["fn"]})'
+    raise ValueError(f"bad node kind {k!r}")
+
+
+def render_program(fn: dict) -> str:
+    parts = [f'(def {fn["name"]} ({" ".join(fn["params"])})']
+    if fn["requires"]:
+        parts.append("  (requires " + " ".join(render_expr(r) for r in fn["requires"]) + ")")
+    if fn["ensures"]:
+        parts.append("  (ensures " + " ".join(render_expr(e) for e in fn["ensures"]) + ")")
+    parts.extend("  " + render_expr(e) for e in fn["body"])
+    return "\n".join(parts) + ")\n"

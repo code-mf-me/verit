@@ -1,0 +1,18 @@
+(def count-words (s i n in-word)
+  (requires (<= 0 i))
+  (ensures (<= 0 ret))
+  (if (< i (len s))
+    (let c (at s i)
+      (if (or (= c " ") (= c "\n"))
+        (count-words s (+ i 1) n false)
+        (if in-word
+          (count-words s (+ i 1) n true)
+          (count-words s (+ i 1) (+ n 1) true))))
+    n))
+
+(def main ()
+  (requires true)
+  (ensures (= ret 0))
+  (let text (readFile "sample.txt")
+    (print (+ "words: " (str (count-words text 0 0 false))))
+    0))

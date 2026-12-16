@@ -1,0 +1,188 @@
+"""Verit surface parser: s-expressions -> canonical AST.
+
+Grammar:
+    module  := (def NAME (P1 P2 ...) (requires e ...) (ensures e ...) e e ...) ...
+    e       := NUM | true | false | "string" | NAME
+             | (OP e e)        OP in + - * % < <= > >= = !=
+             | (and e e) | (or e e) | (not e)
+             | (if e e e)
+             | (let NAME e e)
+             | (NAME e ...)    application; effects: print readLine readFile writeFile
+"""
+from __future__ import annotations
+
+import re
+
+from . import ast
+from .errors import VeritError
+
+_TOKEN = re.compile(r'\s*("(?:[^"\\]|\\.)*"|\(|\)|[^\s()"]+)')
+
+
+def tokenize(src: str) -> list[str]:
+    pos, out = 0, []
+    while pos < len(src):
+        if src[pos].isspace():
+            pos += 1
+            continue
+        if src[pos] == ";":
+            while pos < len(src) and src[pos] != "\n":
+                pos += 1
+            continue
+        m = _TOKEN.match(src, pos)
+        if not m:
+            raise VeritError("SYNTAX", f"unexpected character {src[pos]!r} at offset {pos}")
+        out.append(m.group(1))
+        pos = m.end()
+    return out
+
+
+def parse_program(src: str) -> dict:
+    forms = parse_module(src)
+    if len(forms) != 1:
+        raise VeritError("SYNTAX", "expected exactly one (def ...) form")
+    return forms[0]
+
+
+def parse_module(src: str) -> list[dict]:
+    forms = _parse_all(src)
+    if not forms or any(f["kind"] != "fun" for f in forms):
+        raise VeritError("SYNTAX", "expected one or more (def ...) forms")
+    return forms
+
+
+def parse_expr(src: str) -> dict:
+    forms = _parse_all(src)
+    if len(forms) != 1:
+        raise VeritError("SYNTAX", "expected exactly one expression")
+    return forms[0]
+
+
+def _parse_all(src: str) -> list[dict]:
+    toks = tokenize(src)
+    pos = [0]
+    forms = []
+    while pos[0] < len(toks):
+        forms.append(_read(toks, pos))
+    return forms
+
+
+def _read(toks: list[str], pos: list[int]) -> dict:
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "unexpected end of input")
+    tok = toks[pos[0]]
+    if tok == "(":
+        pos[0] += 1
+        if pos[0] >= len(toks):
+            raise VeritError("SYNTAX", "unexpected end of input after '('")
+        head = toks[pos[0]]
+        pos[0] += 1
+        if head == "def":
+            return _read_def(toks, pos)
+        args = []
+        while pos[0] < len(toks) and toks[pos[0]] != ")":
+            args.append(_read(toks, pos))
+        if pos[0] >= len(toks):
+            raise VeritError("SYNTAX", "missing ')'")
+        pos[0] += 1
+        return _build_form(head, args)
+    if tok == ")":
+        raise VeritError("SYNTAX", "unexpected ')'")
+    pos[0] += 1
+    return _atom(tok)
+
+
+def _read_def(toks: list[str], pos: list[int]) -> dict:
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "incomplete def")
+    name = toks[pos[0]]
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", name):
+        raise VeritError("SYNTAX", f"bad function name {name!r}")
+    pos[0] += 1
+    if pos[0] >= len(toks) or toks[pos[0]] != "(":
+        raise VeritError("SYNTAX", "expected parameter list after def name")
+    pos[0] += 1
+    params = []
+    while pos[0] < len(toks) and toks[pos[0]] != ")":
+        p = toks[pos[0]]
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", p):
+            raise VeritError("SYNTAX", f"bad parameter name {p!r}")
+        params.append(p)
+        pos[0] += 1
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "missing ')' after parameters")
+    pos[0] += 1
+    requires, ensures, body = [], [], []
+    while pos[0] < len(toks) and toks[pos[0]] != ")":
+        if toks[pos[0]] == "(" and pos[0] + 1 < len(toks) and toks[pos[0] + 1] in ("requires", "ensures"):
+            kind = toks[pos[0] + 1]
+            pos[0] += 2
+            target = requires if kind == "requires" else ensures
+            while pos[0] < len(toks) and toks[pos[0]] != ")":
+                target.append(_read(toks, pos))
+            if pos[0] >= len(toks):
+                raise VeritError("SYNTAX", f"missing ')' after {kind}")
+            pos[0] += 1
+        else:
+            body.append(_read(toks, pos))
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "missing ')' at end of def")
+    pos[0] += 1
+    if not body:
+        raise VeritError("SYNTAX", f"def {name} has an empty body")
+    return ast.fun(name, params, requires, ensures, body)
+
+
+def _build_form(head: str, args: list[dict]) -> dict:
+    if head in ast.OPS:
+        if len(args) != 2:
+            raise VeritError("SYNTAX", f"operator '{head}' expects 2 operands, got {len(args)}")
+        return ast.binop(head, args[0], args[1])
+    if head in ast.LOGIC_OPS:
+        if head == "not":
+            if len(args) != 1:
+                raise VeritError("SYNTAX", "not expects 1 operand")
+            return ast.binop("not", args[0])
+        if len(args) != 2:
+            raise VeritError("SYNTAX", f"'{head}' expects 2 operands, got {len(args)}")
+        return ast.binop(head, args[0], args[1])
+    if head == "if":
+        if len(args) != 3:
+            raise VeritError("SYNTAX", f"if expects 3 operands, got {len(args)}")
+        return ast.iff(args[0], args[1], args[2])
+    if head == "let":
+        if len(args) < 3 or args[0]["kind"] != "var":
+            raise VeritError("SYNTAX", "let expects (let NAME value body ...)")
+        return ast.let(args[0]["name"], args[1], ast.begin(args[2:]))
+    return ast.app(head, args)
+
+
+def _atom(tok: str) -> dict:
+    if re.fullmatch(r"-?\d+", tok):
+        return ast.num(int(tok))
+    if tok == "true":
+        return ast.boolean(True)
+    if tok == "false":
+        return ast.boolean(False)
+    if tok.startswith('"'):
+        if len(tok) < 2 or not tok.endswith('"'):
+            raise VeritError("SYNTAX", "unterminated string literal")
+        return ast.string(_unescape(tok[1:-1]))
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", tok):
+        return ast.var(tok)
+    raise VeritError("SYNTAX", f"unexpected token {tok!r}")
+
+
+def _unescape(s: str) -> str:
+    out, i = [], 0
+    esc = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            if s[i + 1] not in esc:
+                raise VeritError("SYNTAX", f"bad escape \\{s[i + 1]}")
+            out.append(esc[s[i + 1]])
+            i += 2
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)

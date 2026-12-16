@@ -1,0 +1,233 @@
+"""Static checker: validates the canonical AST and infers simple types.
+
+Types: "int", "bool", "string". User functions are int-valued (v1);
+strings flow through literals, effects and string builtins. Emits
+structured VeritErrors (code + node id + prose).
+"""
+from __future__ import annotations
+
+from .errors import VeritError
+
+_EFFECT_SIG = {
+    "print": (["string"], "int"),
+    "readLine": ([], "string"),
+    "readFile": (["string"], "string"),
+    "writeFile": (["string", "string"], "int"),
+    "len": (["string"], "int"),
+    "at": (["string", "int"], "string"),
+    "str": (["int"], "string"),
+}
+
+_ARITH = {"+", "-", "*", "%"}
+
+
+def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
+    """One-pass unification: infer each parameter's type from call sites.
+
+    Params start as "any"; constraints from application arguments refine them.
+    Unresolved params default to "int". Raises VeritError on conflicts.
+    """
+    fns = {f["name"]: f for f in module}
+    types = {f["name"]: ["any"] * len(f["params"]) for f in module}
+
+    def typeof(x: dict, env: dict[str, str]) -> str:
+        k = x["kind"]
+        if k == "num":
+            return "int"
+        if k == "bool":
+            return "bool"
+        if k == "str":
+            return "string"
+        if k == "var":
+            return env.get(x["name"], "any")
+        if k == "binop":
+            op = x["op"]
+            lt = typeof(x["lhs"], env)
+            rt = typeof(x["rhs"], env) if "rhs" in x else None
+            if op == "+" and (lt == "string" or rt == "string"):
+                return "string"
+            if op in _ARITH:
+                return "int"
+            return "bool"
+        if k == "if":
+            typeof(x["cond"], env)
+            tt = typeof(x["then"], env)
+            typeof(x["otherwise"], env)
+            return tt
+        if k == "let":
+            vt = typeof(x["value"], env)
+            return typeof(x["body"], {**env, x["name"]: vt})
+        if k == "begin":
+            t = "int"
+            for e in x["body"]:
+                t = typeof(e, env)
+            return t
+        if k == "app":
+            name = x["fn"]
+            atypes = [typeof(a, env) for a in x["args"]]
+            if name in fns:
+                pt = types[name]
+                for i, at in enumerate(atypes):
+                    if i < len(pt) and at != "any":
+                        if pt[i] == "any":
+                            pt[i] = at
+                        elif pt[i] != at:
+                            raise VeritError("TYPE_MISMATCH", f"{name} param {i} used as {pt[i]} and {at}")
+                return "int"
+            return _EFFECT_SIG.get(name, ([], "any"))[1]
+        return "any"
+
+    for _ in range(16):
+        changed = False
+        for f in module:
+            env = dict(zip(f["params"], types[f["name"]]))
+            for e in f["body"]:
+                before = [list(v) for v in types.values()]
+                typeof(e, env)
+                if before != list(types.values()):
+                    changed = True
+        if not changed:
+            break
+    return {n: [t if t != "any" else "int" for t in ts] for n, ts in types.items()}
+
+
+class Checker:
+    def __init__(self, module: list[dict]):
+        self.module = module
+        self.fns = {f["name"]: f for f in module}
+        self.errors: list[VeritError] = []
+        self.param_types = infer_param_types(module)
+
+    def check(self) -> list[dict]:
+        names = set()
+        for f in self.module:
+            if f["name"] in names:
+                self._err("DUP_FN", f"duplicate function '{f['name']}'", f["id"])
+            names.add(f["name"])
+            if f["name"] == "main" and f["params"]:
+                self._err("BAD_MAIN", "main must take no parameters", f["id"])
+        for f in self.module:
+            self.check_fn(f)
+        return [e.to_dict() for e in self.errors]
+
+    def check_fn(self, fn: dict) -> None:
+        self.env: dict[str, str] = dict(zip(fn["params"], self.param_types.get(fn["name"], ["int"] * len(fn["params"]))))
+        self.cur = fn
+        for req in fn["requires"]:
+            t = self.type_of(req)
+            if t not in ("bool", "any"):
+                self._err("TYPE_MISMATCH", f"requires must be bool, got {t}", req.get("id"))
+        ret_type = "int"
+        for e in fn["body"]:
+            ret_type = self.type_of(e)
+        self.env["ret"] = ret_type
+        for ens in fn["ensures"]:
+            t = self.type_of(ens)
+            if t not in ("bool", "any"):
+                self._err("TYPE_MISMATCH", f"ensures must be bool, got {t}", ens.get("id"))
+
+    def _err(self, code: str, msg: str, node: str | None) -> None:
+        self.errors.append(VeritError(code, msg, node=node))
+
+    def type_of(self, x: dict) -> str:
+        k = x["kind"]
+        if k == "num":
+            return "int"
+        if k == "bool":
+            return "bool"
+        if k == "str":
+            return "string"
+        if k == "var":
+            name = x["name"]
+            if name not in self.env:
+                self._err("UNBOUND_VAR", f"unknown identifier '{name}'", x.get("id"))
+                return "any"
+            return self.env[name]
+        if k == "binop":
+            op = x["op"]
+            lt = self.type_of(x["lhs"])
+            rt = self.type_of(x["rhs"]) if "rhs" in x else None
+            if op in _ARITH:
+                if op == "+" and (lt == "string" or rt == "string"):
+                    if lt not in ("string", "any") or rt not in ("string", "any"):
+                        self._err("TYPE_MISMATCH", f"+ needs two strings or two ints, got {lt}, {rt}", x.get("id"))
+                        return "any"
+                    return "string"
+                if lt not in ("int", "any") or rt not in ("int", "any"):
+                    self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
+                    return "any"
+                return "int"
+            if op in ("<", "<=", ">", ">="):
+                if lt not in ("int", "any") or rt not in ("int", "any"):
+                    self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
+                return "bool"
+            if op in ("=", "!="):
+                if lt != rt and "any" not in (lt, rt):
+                    self._err("TYPE_MISMATCH", f"'{op}' compares {lt} with {rt}", x.get("id"))
+                return "bool"
+            if op in ("and", "or"):
+                if lt not in ("bool", "any") or rt not in ("bool", "any"):
+                    self._err("TYPE_MISMATCH", f"'{op}' needs bools, got {lt}, {rt}", x.get("id"))
+                return "bool"
+            if op == "not":
+                if lt not in ("bool", "any"):
+                    self._err("TYPE_MISMATCH", f"not needs bool, got {lt}", x.get("id"))
+                return "bool"
+            self._err("BAD_OP", f"unknown operator '{op}'", x.get("id"))
+            return "any"
+        if k == "begin":
+            t = "int"
+            for e in x["body"]:
+                t = self.type_of(e)
+            return t
+        if k == "if":
+            ct = self.type_of(x["cond"])
+            if ct not in ("bool", "any"):
+                self._err("TYPE_MISMATCH", f"if condition must be bool, got {ct}", x["cond"].get("id"))
+            tt = self.type_of(x["then"])
+            et = self.type_of(x["otherwise"])
+            if tt == et or "any" in (tt, et):
+                return tt if et == "any" else et
+            self._err("TYPE_MISMATCH", f"if branches differ: {tt} vs {et}", x.get("id"))
+            return "any"
+        if k == "let":
+            vt = self.type_of(x["value"])
+            saved = self.env
+            self.env = dict(self.env)
+            self.env[x["name"]] = vt
+            bt = self.type_of(x["body"])
+            self.env = saved
+            return bt
+        if k == "app":
+            fname = x["fn"]
+            args = [self.type_of(a) for a in x["args"]]
+            if fname in self.fns:
+                f = self.fns[fname]
+                if len(args) != len(f["params"]):
+                    self._err("ARITY", f"{fname} expects {len(f['params'])} args, got {len(args)}", x.get("id"))
+                else:
+                    for want, got in zip(self.param_types.get(fname, []), args):
+                        if want != got and got != "any" and want != "any":
+                            self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
+                return "int"
+            if fname in _EFFECT_SIG:
+                sig, ret = _EFFECT_SIG[fname]
+                if len(args) != len(sig):
+                    self._err("ARITY", f"{fname} expects {len(sig)} args, got {len(args)}", x.get("id"))
+                else:
+                    for want, got in zip(sig, args):
+                        if want != got and got != "any":
+                            self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
+                return ret
+            self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))
+            return "any"
+        self._err("BAD_NODE", f"cannot check node kind {k!r}", x.get("id"))
+        return "any"
+
+
+def check_program(fn: dict) -> list[dict]:
+    return Checker([fn]).check()
+
+
+def check_module(module: list[dict]) -> list[dict]:
+    return Checker(module).check()
