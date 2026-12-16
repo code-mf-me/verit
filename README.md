@@ -42,4 +42,9 @@ See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 
 ## Tests
 
-Tests live in the separate repo [`code-mf-me/veritlang-test`](https://github.com/code-mf-me/veritlang-test).
+```bash
+python3 -m unittest discover -s tests
+```
+
+(`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
+not for tests of this code.)

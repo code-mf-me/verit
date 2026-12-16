@@ -1,0 +1,100 @@
+"""Tests for the Verit toolchain (this repo). Run: python3 -m unittest discover -s tests"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERIT = os.path.join(REPO, "bin", "verit")
+EXAMPLES = os.path.join(REPO, "examples")
+
+
+def run_verit(*args, cwd=None, stdin=None):
+    return subprocess.run([sys.executable, VERIT, *args], capture_output=True, text=True, cwd=cwd, input=stdin)
+
+
+class TestVeritToolchain(unittest.TestCase):
+    def test_check_examples(self):
+        for name in ("hello", "echo", "wordcount"):
+            with self.subTest(example=name):
+                r = run_verit("check", os.path.join(EXAMPLES, name, f"{name}.verit"))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("ok", r.stdout)
+
+    def test_hello_run(self):
+        r = run_verit("run", os.path.join(EXAMPLES, "hello", "hello.verit"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "hello, world\n")
+
+    def test_echo_run(self):
+        r = run_verit("run", os.path.join(EXAMPLES, "echo", "echo.verit"), stdin="foo\nbar\n\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "foo\nbar\n")
+
+    def test_wordcount_run(self):
+        r = run_verit("run", os.path.join(EXAMPLES, "wordcount", "wordcount.verit"),
+                      cwd=os.path.join(EXAMPLES, "wordcount"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "words: 5\n")
+
+    def test_build_native_elf(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "hello")
+            r = run_verit("build", os.path.join(EXAMPLES, "hello", "hello.verit"), "-o", out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out, "rb") as f:
+                self.assertEqual(f.read(4), b"\x7fELF")
+            r = subprocess.run([out], capture_output=True, text=True)
+            self.assertEqual(r.stdout, "hello, world\n")
+
+    def test_ast_is_canonical_json(self):
+        r = run_verit("ast", os.path.join(EXAMPLES, "hello", "hello.verit"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        node = json.loads(r.stdout)
+        self.assertEqual(node[0]["kind"], "fun")
+        self.assertNotIn("id", node[0])
+
+    def test_show_roundtrip_checks(self):
+        r = run_verit("show", os.path.join(EXAMPLES, "hello", "hello.verit"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(r.stdout)
+            path = f.name
+        try:
+            r2 = run_verit("check", path)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+        finally:
+            os.unlink(path)
+
+    def test_structured_error_on_bad_program(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write("(def main () (requires true) (ensures true) (print x))")
+            path = f.name
+        try:
+            r = run_verit("check", path)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "UNBOUND_VAR")
+            self.assertIn("node", err)
+        finally:
+            os.unlink(path)
+
+    def test_contract_violation_at_runtime(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write('(def main () (requires true) (ensures (= ret 1)) 0)')
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "ENSURES_FAIL")
+        finally:
+            os.unlink(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
