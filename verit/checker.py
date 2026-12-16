@@ -16,6 +16,18 @@ _EFFECT_SIG = {
     "len": (["string"], "int"),
     "at": (["string", "int"], "string"),
     "str": (["int"], "string"),
+    "substr": (["string", "int", "int"], "string"),
+    "indexOf": (["string", "string"], "int"),
+    "startsWith": (["string", "string"], "bool"),
+    "split": (["string", "string"], "string"),
+    "join": (["string", "string"], "string"),
+    "charCodeAt": (["string", "int"], "int"),
+    "fromCharCode": (["int"], "string"),
+    "exec": (["string"], "int"),
+    "printErr": (["string"], "int"),
+    "replace": (["string", "string", "string"], "string"),
+    "argCount": ([], "int"),
+    "arg": (["int"], "string"),
 }
 
 _ARITH = {"+", "-", "*", "%"}
@@ -73,7 +85,7 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                             pt[i] = at
                         elif pt[i] != at:
                             raise VeritError("TYPE_MISMATCH", f"{name} param {i} used as {pt[i]} and {at}")
-                return "int"
+                return fns[name].get("returns", "int")
             return _EFFECT_SIG.get(name, ([], "any"))[1]
         return "any"
 
@@ -120,6 +132,9 @@ class Checker:
         ret_type = "int"
         for e in fn["body"]:
             ret_type = self.type_of(e)
+        declared = fn.get("returns", "int")
+        if declared != "any" and ret_type not in (declared, "any"):
+            self._err("TYPE_MISMATCH", f"{fn['name']} declared returns {declared} but body is {ret_type}", fn["id"])
         self.env["ret"] = ret_type
         for ens in fn["ensures"]:
             t = self.type_of(ens)
@@ -209,7 +224,7 @@ class Checker:
                     for want, got in zip(self.param_types.get(fname, []), args):
                         if want != got and got != "any" and want != "any":
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
-                return "int"
+                return f.get("returns", "int")
             if fname in _EFFECT_SIG:
                 sig, ret = _EFFECT_SIG[fname]
                 if len(args) != len(sig):

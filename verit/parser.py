@@ -113,10 +113,20 @@ def _read_def(toks: list[str], pos: list[int]) -> dict:
         raise VeritError("SYNTAX", "missing ')' after parameters")
     pos[0] += 1
     requires, ensures, body = [], [], []
+    returns = "int"
     while pos[0] < len(toks) and toks[pos[0]] != ")":
-        if toks[pos[0]] == "(" and pos[0] + 1 < len(toks) and toks[pos[0] + 1] in ("requires", "ensures"):
+        if toks[pos[0]] == "(" and pos[0] + 1 < len(toks) and toks[pos[0] + 1] in ("requires", "ensures", "returns"):
             kind = toks[pos[0] + 1]
             pos[0] += 2
+            if kind == "returns":
+                if pos[0] >= len(toks) or toks[pos[0]] not in ("int", "string", "bool"):
+                    raise VeritError("SYNTAX", "returns expects int, string or bool")
+                returns = toks[pos[0]]
+                pos[0] += 1
+                if pos[0] >= len(toks) or toks[pos[0]] != ")":
+                    raise VeritError("SYNTAX", "missing ')' after returns")
+                pos[0] += 1
+                continue
             target = requires if kind == "requires" else ensures
             while pos[0] < len(toks) and toks[pos[0]] != ")":
                 target.append(_read(toks, pos))
@@ -130,7 +140,7 @@ def _read_def(toks: list[str], pos: list[int]) -> dict:
     pos[0] += 1
     if not body:
         raise VeritError("SYNTAX", f"def {name} has an empty body")
-    return ast.fun(name, params, requires, ensures, body)
+    return ast.fun(name, params, requires, ensures, body, returns)
 
 
 def _build_form(head: str, args: list[dict]) -> dict:

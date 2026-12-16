@@ -5,6 +5,8 @@ same contracts at run time (see codegen).
 """
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from typing import Any, TextIO
 
@@ -18,10 +20,12 @@ class RuntimeFailure(Exception):
 
 
 class Interp:
-    def __init__(self, module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout):
+    def __init__(self, module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout,
+                 argv: list[str] | None = None):
         self.fns = {f["name"]: f for f in module}
         self.stdin = stdin
         self.stdout = stdout
+        self.argv = list(sys.argv[1:] if argv is None else argv)
 
     def call(self, name: str, args: list[Any]) -> Any:
         fn = self.fns.get(name)
@@ -131,6 +135,31 @@ class Interp:
             return args[0][args[1]]
         if name == "str":
             return str(args[0])
+        if name == "substr":
+            return args[0][args[1]:args[1] + args[2]]
+        if name == "indexOf":
+            return args[0].find(args[1])
+        if name == "startsWith":
+            return args[0].startswith(args[1])
+        if name == "split":
+            return json.dumps(args[0].split(args[1]))
+        if name == "join":
+            return args[1].join(json.loads(args[0]))
+        if name == "charCodeAt":
+            return ord(args[0][args[1]])
+        if name == "fromCharCode":
+            return chr(args[0])
+        if name == "exec":
+            return subprocess.run(args[0], shell=True).returncode
+        if name == "printErr":
+            sys.stderr.write(args[0] + "\n")
+            return 0
+        if name == "replace":
+            return args[0].replace(args[1], args[2])
+        if name == "argCount":
+            return len(self.argv)
+        if name == "arg":
+            return self.argv[args[0]]
         if name in self.fns:
             return self.call(name, args)
         raise RuntimeFailure(VeritError("UNKNOWN_FN", f"call to unknown function '{name}'", node=x.get("id")))
@@ -142,5 +171,6 @@ def _truthy(v: Any) -> bool:
     raise RuntimeFailure(VeritError("TYPE_MISMATCH", "condition must be bool"))
 
 
-def run_module(module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> Any:
-    return Interp(module, stdin, stdout).call("main", [])
+def run_module(module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout,
+               argv: list[str] | None = None) -> Any:
+    return Interp(module, stdin, stdout, argv).call("main", [])

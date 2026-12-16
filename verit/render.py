@@ -32,6 +32,8 @@ def render_expr(x: dict) -> str:
 
 def render_program(fn: dict) -> str:
     parts = [f'(def {fn["name"]} ({" ".join(fn["params"])})']
+    if fn.get("returns", "int") != "int":
+        parts.append(f'  (returns {fn["returns"]})')
     if fn["requires"]:
         parts.append("  (requires " + " ".join(render_expr(r) for r in fn["requires"]) + ")")
     if fn["ensures"]:
