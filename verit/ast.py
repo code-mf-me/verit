@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Any
 
-OPS = {"+", "-", "*", "%", "<", "<=", ">", ">=", "=", "!="}
+OPS = {"+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="}
 LOGIC_OPS = {"and", "or", "not"}
 EFFECTS = {"print", "readLine", "readFile", "writeFile"}
 

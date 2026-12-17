@@ -38,9 +38,14 @@ _EFFECT_SIG = {
     "jquote": (["string"], "string"),
     "argCount": ([], "int"),
     "arg": (["int"], "string"),
+    "abs": (["int"], "int"),
+    "min": (["int", "int"], "int"),
+    "max": (["int", "int"], "int"),
+    "gcd": (["int", "int"], "int"),
+    "pow": (["int", "int"], "int"),
 }
 
-_ARITH = {"+", "-", "*", "%"}
+_ARITH = {"+", "-", "*", "/", "%"}
 
 
 def _compat(want: str, got: str) -> bool:

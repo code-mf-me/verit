@@ -19,6 +19,18 @@ _HEADER = """#include <stdio.h>
 #include <string.h>
 #include <sys/wait.h>
 
+static void verit_fail(const char *code, const char *msg, const char *node);
+static long verit_gcd(long a, long b) {
+    a = a < 0 ? -a : a; b = b < 0 ? -b : b;
+    while (b) { long t = a % b; a = b; b = t; }
+    return a;
+}
+static long verit_pow(long a, long b) {
+    if (b < 0) verit_fail("BAD_ARG", "pow: negative exponent", "");
+    long r = 1;
+    while (b > 0) { if (b & 1) r *= a; a *= a; b >>= 1; }
+    return r;
+}
 static void verit_fail(const char *code, const char *msg, const char *node) {
     fprintf(stderr, "{\\"code\\":\\"%s\\",\\"message\\":\\"%s\\",\\"node\\":\\"%s\\"}\\n", code, msg, node ? node : "");
     exit(1);
@@ -394,7 +406,7 @@ static char *verit_mapPut(const char *obj, const char *key, const char *val) {
 }
 """
 
-_ARITH = {"+", "-", "*", "%"}
+_ARITH = {"+", "-", "*", "/", "%"}
 
 
 def _cname(name: str) -> str:
@@ -454,7 +466,8 @@ class _Gen:
                     "fromCharCode": "string", "exec": "int", "argCount": "int",
                     "arg": "string", "printErr": "int", "replace": "string",
                     "mapGet": "string", "jstr": "string", "jnum": "int", "jlen": "int", "jelem": "string", "jquote": "string",
-                    "listPush": "list", "listSet": "list", "mapPut": "map"}.get(name, "int")
+                    "listPush": "list", "listSet": "list", "mapPut": "map",
+                    "abs": "int", "min": "int", "max": "int", "gcd": "int", "pow": "int"}.get(name, "int")
         return "int"
 
     def ctype(self, t: str) -> str:
@@ -492,6 +505,9 @@ class _Gen:
             if op == "%":
                 return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "modulo by zero", "{x.get("id", "")}"), 0L) '
                         f': {l} % {r})')
+            if op == "/":
+                return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "division by zero", "{x.get("id", "")}"), 0L) '
+                        f': {l} / {r})')
             return f'({l} {op} {r})'
         if k == "begin":
             stmts = " ".join(f"(void)({self.expr(e)});" for e in x["body"][:-1])
@@ -570,6 +586,16 @@ class _Gen:
                 return f'verit_len({args[0]})'
             if name == "size":
                 return f'strlen({args[0]})'
+            if name == "abs":
+                return f'(labs({args[0]}))'
+            if name == "min":
+                return f'(({args[0]} < {args[1]}) ? {args[0]} : {args[1]})'
+            if name == "max":
+                return f'(({args[0]} > {args[1]}) ? {args[0]} : {args[1]})'
+            if name == "gcd":
+                return f'verit_gcd({args[0]}, {args[1]})'
+            if name == "pow":
+                return f'verit_pow({args[0]}, {args[1]})'
             if name == "at":
                 return f'verit_at({args[0]}, {args[1]})'
             if name == "mapGet":
