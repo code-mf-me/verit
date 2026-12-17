@@ -524,6 +524,8 @@ class _Gen:
                 else:
                     eq = f'({l} == {r})'
                 return eq if op == "=" else f'!{eq}'
+            if op in ("<", "<=", ">", ">=") and ("string" in (self.typeof(x["lhs"]), self.typeof(x["rhs"])) or "list" in (self.typeof(x["lhs"]), self.typeof(x["rhs"])) or "map" in (self.typeof(x["lhs"]), self.typeof(x["rhs"]))):
+                return f'(strcmp({l}, {r}) {op} 0)'
             if op == "+" and (self.typeof(x["lhs"]) == "string" or self.typeof(x["rhs"]) == "string"):
                 return f'verit_concat({l}, {r})'
             if op == "%":

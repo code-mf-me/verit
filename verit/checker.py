@@ -211,7 +211,10 @@ class Checker:
                     return "any"
                 return "int"
             if op in ("<", "<=", ">", ">="):
-                if lt not in ("int", "any") or rt not in ("int", "any"):
+                if "string" in (lt, rt) or "list" in (lt, rt) or "map" in (lt, rt):
+                    if lt not in ("string", "any") or rt not in ("string", "any"):
+                        self._err("TYPE_MISMATCH", f"'{op}' needs two strings, got {lt}, {rt}", x.get("id"))
+                elif lt not in ("int", "any") or rt not in ("int", "any"):
                     self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
                 return "bool"
             if op in ("=", "!="):
