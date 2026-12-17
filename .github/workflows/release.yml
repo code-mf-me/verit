@@ -18,14 +18,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install PyInstaller
-        run: python -m pip install pyinstaller
+      # One-time bootstrap: the Python toolchain builds the first native
+      # binary (cli.verit is the toolchain written in verit and self-hosts).
+      - name: Build native binary
+        run: make
 
-      - name: Build standalone binary
-        run: python -m PyInstaller --onefile --paths . --name verit-linux-x86_64 --distpath dist bin/verit
-
-      - name: Generate checksums
+      - name: Sanity-check the binary
         run: |
+          ./dist/verit --version
+          ./dist/verit build examples/hello/hello.verit -o /tmp/hello
+          /tmp/hello
+          make test-verit
+
+      - name: Package release assets
+        run: |
+          cp dist/verit dist/verit-linux-x86_64
           cd dist
           sha256sum verit-linux-x86_64 > SHA256SUMS
 
@@ -35,5 +42,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --notes "Standalone Linux x86-64 binary of the Verit toolchain. No Python required. Verify with \`sha256sum -c SHA256SUMS\`. Note: \`verit build\` and \`verit run\` still require a C toolchain (\`cc\`) on the machine." \
+            --notes "Standalone Linux x86-64 binary of the Verit toolchain (native, self-hosted from cli.verit). No Python required at run time. Verify with \`sha256sum -c SHA256SUMS\`. Note: \`verit build\` and \`verit run\` still require a C toolchain (\`cc\`) on the machine." \
             dist/verit-linux-x86_64 dist/SHA256SUMS
