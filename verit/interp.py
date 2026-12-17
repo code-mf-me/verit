@@ -144,6 +144,19 @@ class Interp:
             return _json.loads(args[0]) if args[0].startswith('"') else args[0]
         if name == "jnum":
             return int(args[0])
+        if name == "listPush":
+            import json as _json
+            return args[0] + [_json.loads(args[1])]
+        if name == "listSet":
+            import json as _json
+            l = list(args[0])
+            l[args[1]] = _json.loads(args[2])
+            return l
+        if name == "mapPut":
+            import json as _json
+            m = dict(args[0])
+            m[args[1]] = _json.loads(args[2])
+            return m
         if name == "at":
             import json as _json
             if isinstance(args[0], list):
