@@ -97,6 +97,23 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_numeric_builtins(self):
+        prog = ('(def main () (requires true) (ensures (= ret 0)) '
+                '(let a (print (str (abs (- 0 5)))) '
+                '(let b (print (str (min 3 7))) '
+                '(let c (print (str (max 3 7))) '
+                '(let d (print (str (gcd 12 18))) '
+                '(let e (print (str (pow 2 10))) 0))))))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "5\n3\n7\n6\n1024\n")
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')
