@@ -30,11 +30,16 @@ jobs:
           /tmp/hello
           make test-verit
 
+      - name: Cross-compile Windows binary (mingw-w64)
+        run: |
+          sudo apt-get update && sudo apt-get install -y mingw-w64
+          make windows
+
       - name: Package release assets
         run: |
           cp dist/verit dist/verit-linux-x86_64
           cd dist
-          sha256sum verit-linux-x86_64 > SHA256SUMS
+          sha256sum verit-linux-x86_64 verit-windows-x86_64.exe > SHA256SUMS
 
       - name: Create GitHub release
         env:
@@ -42,5 +47,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --notes "Standalone Linux x86-64 binary of the Verit toolchain (native, self-hosted from cli.verit). No Python required at run time. Verify with \`sha256sum -c SHA256SUMS\`. Note: \`verit build\` and \`verit run\` still require a C toolchain (\`cc\`) on the machine." \
-            dist/verit-linux-x86_64 dist/SHA256SUMS
+            --notes "Standalone binaries of the Verit toolchain (native, self-hosted from cli.verit): Linux x86-64 and Windows x86-64 (cross-compiled with mingw-w64). No Python required at run time. Verify with \`sha256sum -c SHA256SUMS\`. Note: \`verit build\` and \`verit run\` still require a C toolchain (\`cc\` / mingw) on the machine." \
+            dist/verit-linux-x86_64 dist/verit-windows-x86_64.exe dist/SHA256SUMS

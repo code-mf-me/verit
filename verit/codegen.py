@@ -17,6 +17,7 @@ from .errors import VeritError
 _HEADER = """#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 
 static void verit_fail(const char *code, const char *msg, const char *node) {
     fprintf(stderr, "{\\"code\\":\\"%s\\",\\"message\\":\\"%s\\",\\"node\\":\\"%s\\"}\\n", code, msg, node ? node : "");
@@ -606,7 +607,7 @@ class _Gen:
             if name == "fromCharCode":
                 return f'verit_fromCharCode({args[0]})'
             if name == "exec":
-                return f'((long)(system({args[0]}) >> 8))'
+                return f'((long)WEXITSTATUS(system({args[0]})))'
             if name == "printErr":
                 return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
             if name == "replace":

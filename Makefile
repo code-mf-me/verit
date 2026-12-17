@@ -24,6 +24,14 @@ test-py:
 test-verit: $(VERIT)
 	$(VERIT) test tests/tests.verit
 
+# Cross-compile a Windows x86-64 binary with mingw-w64 (needs: apt install mingw-w64).
+# The generated C is portable C99; on Windows, `check`/`ast`/`show`/`--version` work
+# standalone, while `build`/`run`/`test` need a C toolchain on the Windows machine.
+WINDOWS_CC := x86_64-w64-mingw32-gcc
+windows: $(VERIT)
+	$(VERIT) emit cli.verit -o dist/verit-windows.c
+	$(WINDOWS_CC) dist/verit-windows.c -o dist/verit-windows-x86_64.exe
+
 examples: $(VERIT)
 	$(VERIT) build examples/hello/hello.verit -o dist/hello
 	$(VERIT) build examples/echo/echo.verit -o dist/echo

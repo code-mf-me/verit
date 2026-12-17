@@ -30,6 +30,9 @@ chmod +x verit-linux-x86_64
 `verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
 `check`, `ast`, and `show` work with the binary alone.
 
+Windows x86-64: download `verit-windows-x86_64.exe` from the same release
+(cross-compiled with mingw-w64); `build`/`run` there need a Windows C toolchain.
+
 ## Quickstart
 
 From a repo checkout (Python 3.12+):
