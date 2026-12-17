@@ -79,6 +79,11 @@ class Interp:
             return [self.eval_expr(e, env) for e in x["items"]]
         if k == "map":
             return {self.eval_expr(k, env): self.eval_expr(v, env) for k, v in x["pairs"]}
+        if k == "try":
+            try:
+                return self.eval_expr(x["body"], env)
+            except RuntimeFailure as e:
+                return self.eval_expr(x["handler"], env | {x["catch"]: e.error.code})
         if k == "app":
             return self._app(x, env)
         raise RuntimeFailure(VeritError("BAD_NODE", f"cannot evaluate node kind {k!r}", node=x.get("id")))

@@ -148,6 +148,34 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_try_catch_recovers_runtime_errors(self):
+        prog = ('(def main () (requires true) (ensures (= ret 0)) '
+                '(let a (print (str (try (/ 10 2) (catch e 0)))) '
+                '(let b (print (str (try (/ 1 0) (catch e 0)))) '
+                '(let c (print (str (try (/ 1 0) (catch e (if (= e "DIV_ZERO") 42 0))))) '
+                '(let d (print (str (try (try (/ 1 0) (catch e (/ 10 0))) (catch e 7)))) '
+                '(let f (print (try (readFile "/nonexistent-xyz") (catch e "fallback"))) 0))))))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "5\n0\n42\n7\nfallback\n")
+        finally:
+            os.unlink(path)
+
+    def test_try_catch_type_mismatch_rejected(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write('(def main () (requires true) (ensures (= ret 0)) (try (/ 1 0) (catch e "x")))')
+            path = f.name
+        try:
+            r = run_verit("check", path)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("TYPE_MISMATCH", r.stderr)
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')

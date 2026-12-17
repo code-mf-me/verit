@@ -66,6 +66,11 @@ def map_(pairs: list[tuple[dict, dict]]) -> dict:
             "id": _id("map", json.dumps(pairs, sort_keys=True))}
 
 
+def try_(body: dict, catch: str, handler: dict) -> dict:
+    return {"kind": "try", "body": body, "catch": catch, "handler": handler,
+            "id": _id("try", catch + json.dumps([body, handler], sort_keys=True))}
+
+
 def app(fn: str, args: list[dict]) -> dict:
     return {"kind": "app", "fn": fn, "args": args,
             "id": _id("app", fn + json.dumps(args, sort_keys=True))}

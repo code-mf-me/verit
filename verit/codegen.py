@@ -11,7 +11,7 @@ import os
 import subprocess
 import tempfile
 
-from .checker import infer_param_types
+from .checker import _compat, infer_param_types
 from .errors import VeritError
 
 _HEADER = """#include <stdio.h>
@@ -19,7 +19,11 @@ _HEADER = """#include <stdio.h>
 #include <string.h>
 #include <ctype.h>
 #include <sys/wait.h>
+#include <setjmp.h>
 
+static jmp_buf verit_jb[16];
+static int verit_jb_sp = 0;
+static char verit_err_code[64];
 static void verit_fail(const char *code, const char *msg, const char *node);
 static long verit_gcd(long a, long b) {
     a = a < 0 ? -a : a; b = b < 0 ? -b : b;
@@ -33,6 +37,10 @@ static long verit_pow(long a, long b) {
     return r;
 }
 static void verit_fail(const char *code, const char *msg, const char *node) {
+    if (verit_jb_sp > 0) {
+        snprintf(verit_err_code, sizeof(verit_err_code), "%s", code);
+        longjmp(verit_jb[--verit_jb_sp], 1);
+    }
     fprintf(stderr, "{\\"code\\":\\"%s\\",\\"message\\":\\"%s\\",\\"node\\":\\"%s\\"}\\n", code, msg, node ? node : "");
     exit(1);
 }
@@ -492,6 +500,15 @@ class _Gen:
                     "abs": "int", "min": "int", "max": "int", "gcd": "int", "pow": "int",
                     "trim": "string", "toUpper": "string", "toLower": "string",
                     "contains": "bool", "parseInt": "int"}.get(name, "int")
+        if k == "try":
+            bt = self.typeof(x["body"])
+            saved = dict(self.env)
+            self.env[x["catch"]] = "string"
+            ht = self.typeof(x["handler"])
+            self.env = saved
+            if not _compat(bt, ht):
+                return "any"
+            return ht if bt == "any" else bt
         return "int"
 
     def ctype(self, t: str) -> str:
@@ -592,6 +609,21 @@ class _Gen:
                     out = f'verit_concat({out}, ",")'
                 out = f'verit_concat({out}, {pe})'
             return f'verit_concat({out}, "}}")'
+        if k == "try":
+            bt = self.typeof(x["body"])
+            saved = dict(self.env)
+            self.env[x["catch"]] = "string"
+            ht = self.typeof(x["handler"])
+            t = ht if bt == "any" else bt
+            ct = self.ctype(t)
+            body = self.expr(x["body"])
+            handler = self.expr(x["handler"])
+            self.env = saved
+            name = x["catch"].replace("-", "_")
+            return (f'({{ volatile {ct} verit_try_r; if (verit_jb_sp < 16) {{ verit_jb_sp++; '
+                    f'if (setjmp(verit_jb[verit_jb_sp - 1]) == 0) {{ verit_try_r = ({body}); verit_jb_sp--; }} else {{ '
+                    f'const char *{name} = verit_err_code; verit_try_r = ({handler}); }} }} else {{ '
+                    f'verit_fail("TRY_OVERFLOW", "try nesting too deep", "{x.get("id", "")}"); }} verit_try_r; }})')
         if k == "app":
             name = x["fn"]
             args = [self.expr(a) for a in x["args"]]
