@@ -8,6 +8,8 @@ def render_expr(x: dict) -> str:
     k = x["kind"]
     if k == "num":
         return str(x["value"])
+    if k == "float":
+        return str(x["value"])
     if k == "bool":
         return "true" if x["value"] else "false"
     if k == "str":

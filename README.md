@@ -72,11 +72,12 @@ run verit programs with `verit build prog.verit -o prog`.
   0)
 ```
 
-- values: ints, bools, strings
+- values: ints, bools, strings, floats (C `double`; `3.14`-style literals, int promotes to float in arithmetic/comparisons; `%` stays int-only)
 - arithmetic `(+ - * / %)` (integer division truncates toward zero; `/ 0` and `% 0` fail with `DIV_ZERO`), comparisons, `(and or not)`, `(if c t e)`, `(let x v body ...)`
 - recursion by function name
 - effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
 - numeric builtins: `abs`, `min`, `max`, `gcd`, `pow` (int, truncating; `pow` with negative exponent fails with `BAD_ARG`)
+- float builtins: `parseFloat`, `floor`, `ceil`, `round`, `sqrt` (float in/out); `str` formats floats with `%g`
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
 - list iteration: `(for x list body ...)` binds each element (as a JSON string) and returns the last body value (`0` for empty lists); `(fold x init list body ...)` threads an `acc` accumulator; `(listMap "fn" list)` / `(listFilter "fn" list)` apply a 1-arg int/bool function by name
 - recoverable errors: `(try e (catch err body))` catches runtime failures (e.g. `DIV_ZERO`, `IO_ERROR`) and binds `err` to the error code string; body and handler must have the same type
@@ -86,7 +87,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (68 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (80 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,

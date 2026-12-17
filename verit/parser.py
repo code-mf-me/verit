@@ -192,6 +192,8 @@ def _build_form(head: str, args: list[dict]) -> dict:
 def _atom(tok: str) -> dict:
     if re.fullmatch(r"-?\d+", tok):
         return ast.num(int(tok))
+    if re.fullmatch(r"-?\d+\.\d+", tok):
+        return ast.float_(tok)
     if tok == "true":
         return ast.boolean(True)
     if tok == "false":

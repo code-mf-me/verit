@@ -205,6 +205,41 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_float_type_and_builtins(self):
+        prog = ('(def main () (requires true) (ensures (= ret 0)) '
+                '(print (str (+ 1.5 2.25))) '
+                '(print (str (/ 7.0 2.0))) '
+                '(print (str (* 2 3.5))) '
+                '(print (if (< 1.5 2) "lt-ok" "lt-bad")) '
+                '(print (if (= 2.0 2) "eq-ok" "eq-bad")) '
+                '(print (str (floor 3.7))) '
+                '(print (str (ceil 3.2))) '
+                '(print (str (round 3.5))) '
+                '(print (str (sqrt 16.0))) '
+                '(print (str (parseFloat "2.5"))) '
+                '(print (str (- 0.5 1.25))) '
+                '0)')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "3.75\n3.5\n7\nlt-ok\neq-ok\n3\n4\n4\n4\n2.5\n-0.75\n")
+        finally:
+            os.unlink(path)
+
+    def test_float_mod_rejected(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write('(def main () (requires true) (ensures (= ret 0)) (% 1.5 1.0))')
+            path = f.name
+        try:
+            r = run_verit("check", path)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("TYPE_MISMATCH", r.stderr)
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')

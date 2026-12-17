@@ -55,6 +55,16 @@ static char *verit_str(long n) {
     snprintf(b, 32, "%ld", n);
     return b;
 }
+static char *verit_strf(double x) {
+    char *b = malloc(64);
+    snprintf(b, 64, "%g", x);
+    return b;
+}
+static double verit_parseFloat(const char *s) { return strtod(s, 0); }
+static double verit_floor(double x) { double t = (double)(long)x; return t > x ? t - 1.0 : t; }
+static double verit_ceil(double x) { double t = (double)(long)x; return t < x ? t + 1.0 : t; }
+static double verit_round(double x) { return (double)(long)(x >= 0 ? x + 0.5 : x - 0.5); }
+static double verit_sqrt(double x) { if (x <= 0) return 0; double r = x; for (int i = 0; i < 48; i++) r = 0.5 * (r + x / r); return r; }
 static int verit_argc_g;
 static char **verit_argv_g;
 static char *verit_substr(const char *s, long i, long n) {
@@ -495,6 +505,8 @@ class _Gen:
         k = x["kind"]
         if k == "num":
             return "int"
+        if k == "float":
+            return "float"
         if k == "bool":
             return "bool"
         if k == "str":
@@ -503,10 +515,12 @@ class _Gen:
             return self.env.get(x["name"], "int")
         if k == "binop":
             op = x["op"]
-            if op == "+" and (self.typeof(x["lhs"]) == "string" or self.typeof(x["rhs"]) == "string"):
+            lt = self.typeof(x["lhs"])
+            rt = self.typeof(x["rhs"]) if "rhs" in x else None
+            if op == "+" and (lt == "string" or rt == "string"):
                 return "string"
             if op in _ARITH:
-                return "int"
+                return "float" if "float" in (lt, rt) else "int"
             return "bool"
         if k == "begin":
             t = "int"
@@ -540,7 +554,9 @@ class _Gen:
                     "listPush": "list", "listSet": "list", "mapPut": "map",
                     "abs": "int", "min": "int", "max": "int", "gcd": "int", "pow": "int",
                     "trim": "string", "toUpper": "string", "toLower": "string",
-                    "contains": "bool", "parseInt": "int", "listMap": "list", "listFilter": "list"}.get(name, "int")
+                    "contains": "bool", "parseInt": "int",
+                    "parseFloat": "float", "floor": "float", "ceil": "float", "round": "float", "sqrt": "float",
+                    "listMap": "list", "listFilter": "list"}.get(name, "int")
         if k == "try":
             bt = self.typeof(x["body"])
             saved = dict(self.env)
@@ -568,12 +584,19 @@ class _Gen:
         return "int"
 
     def ctype(self, t: str) -> str:
-        return "char *" if t in ("string", "list", "map") else "long"
+        if t in ("string", "list", "map"):
+            return "char *"
+        if t == "float":
+            return "double"
+        return "long"
 
     def expr(self, x: dict) -> str:
         k = x["kind"]
         if k == "num":
             return str(x["value"])
+        if k == "float":
+            v = str(x["value"])
+            return v if "." in v else v + ".0"
         if k == "bool":
             return "1" if x["value"] else "0"
         if k == "str":
@@ -589,25 +612,36 @@ class _Gen:
             if op == "not":
                 return f'!({self.expr(x["lhs"])})'
             l, r = self.expr(x["lhs"]), self.expr(x["rhs"])
+            lt2 = self.typeof(x["lhs"])
+            rt2 = self.typeof(x["rhs"])
+            is_float = "float" in (lt2, rt2)
             if op in ("=", "!="):
-                lt2 = self.typeof(x["lhs"])
-                rt2 = self.typeof(x["rhs"])
                 if "string" in (lt2, rt2) or "list" in (lt2, rt2) or "map" in (lt2, rt2):
                     eq = f'(strcmp({l}, {r}) == 0)'
+                elif is_float:
+                    eq = f'((double)({l}) == (double)({r}))'
                 else:
                     eq = f'({l} == {r})'
                 return eq if op == "=" else f'!{eq}'
-            if op in ("<", "<=", ">", ">=") and ("string" in (self.typeof(x["lhs"]), self.typeof(x["rhs"])) or "list" in (self.typeof(x["lhs"]), self.typeof(x["rhs"])) or "map" in (self.typeof(x["lhs"]), self.typeof(x["rhs"]))):
-                return f'(strcmp({l}, {r}) {op} 0)'
-            if op == "+" and (self.typeof(x["lhs"]) == "string" or self.typeof(x["rhs"]) == "string"):
+            if op in ("<", "<=", ">", ">="):
+                if "string" in (lt2, rt2) or "list" in (lt2, rt2) or "map" in (lt2, rt2):
+                    return f'(strcmp({l}, {r}) {op} 0)'
+                if is_float:
+                    return f'((double)({l}) {op} (double)({r}))'
+            if op == "+" and (lt2 == "string" or rt2 == "string"):
                 return f'verit_concat({l}, {r})'
             if op == "%":
                 return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "modulo by zero", "{x.get("id", "")}"), 0L) '
                         f': {l} % {r})')
             if op == "/":
+                if is_float:
+                    return (f'((double)({r}) == 0 ? (verit_fail("DIV_ZERO", "division by zero", "{x.get("id", "")}"), 0.0) '
+                            f': (double)({l}) / (double)({r}))')
                 return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "division by zero", "{x.get("id", "")}"), 0L) '
                         f': {l} / {r})')
-            return f'({l} {op} {r})'
+            if op in _ARITH and is_float:
+                return f'((double)({l}) {op} (double)({r}))'
+            return f'({l} {op} {r})' 
         if k == "begin":
             stmts = " ".join(f"(void)({self.expr(e)});" for e in x["body"][:-1])
             return f'({{ {stmts} {self.expr(x["body"][-1])}; }})'
@@ -632,6 +666,8 @@ class _Gen:
                     parts.append(f'verit_jquote({ce})')
                 elif t == "bool":
                     parts.append(f'({ce} ? "1" : "0")')
+                elif t == "float":
+                    parts.append(f'verit_strf({ce})')
                 else:
                     parts.append(f'verit_str({ce})')
             if not parts:
@@ -654,6 +690,8 @@ class _Gen:
                     vpart = f'({vc} ? "1" : "0")'
                 elif vt in ("list", "map"):
                     vpart = vc
+                elif vt == "float":
+                    vpart = f'verit_strf({vc})'
                 else:
                     vpart = f'verit_str({vc})'
                 parts.append(f'verit_concat(verit_concat(verit_jquote({kc}), ":"), {vpart})')
@@ -762,7 +800,19 @@ class _Gen:
             if name == "mapPut":
                 return f'verit_mapPut({args[0]}, {args[1]}, {args[2]})' 
             if name == "str":
+                if self.typeof(x["args"][0]) == "float":
+                    return f'verit_strf({args[0]})'
                 return f'verit_str({args[0]})'
+            if name == "parseFloat":
+                return f'verit_parseFloat({args[0]})'
+            if name == "floor":
+                return f'verit_floor({args[0]})'
+            if name == "ceil":
+                return f'verit_ceil({args[0]})'
+            if name == "round":
+                return f'verit_round({args[0]})'
+            if name == "sqrt":
+                return f'verit_sqrt({args[0]})'
             if name == "substr":
                 return f'verit_substr({args[0]}, {args[1]}, {args[2]})'
             if name == "indexOf":
