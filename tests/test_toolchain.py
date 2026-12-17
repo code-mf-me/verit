@@ -114,6 +114,23 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_string_builtins(self):
+        prog = ('(def main () (requires true) (ensures (= ret 0)) '
+                '(let a (print (trim "  hi  ")) '
+                '(let b (print (toUpper "aBc")) '
+                '(let c (print (toLower "AbC")) '
+                '(let d (if (contains "hello" "ell") (print "1") (print "0")) '
+                '(let e (print (str (parseInt "42"))) 0))))))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "hi\nABC\nabc\n1\n42\n")
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')
