@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # One-time bootstrap: the Python toolchain builds the first native
+      # binary (cli.verit is the toolchain written in verit and self-hosts).
+      - name: Build native binary
+        run: make
+
+      - name: Sanity-check the binary
+        run: |
+          ./dist/verit --version
+          ./dist/verit build examples/hello/hello.verit -o /tmp/hello
+          /tmp/hello
+          make test-verit
+
+      - name: Package release assets
+        run: |
+          cp dist/verit dist/verit-linux-x86_64
+          cd dist
+          sha256sum verit-linux-x86_64 > SHA256SUMS
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Standalone Linux x86-64 binary of the Verit toolchain (native, self-hosted from cli.verit). No Python required at run time. Verify with \`sha256sum -c SHA256SUMS\`. Note: \`verit build\` and \`verit run\` still require a C toolchain (\`cc\`) on the machine." \
+            dist/verit-linux-x86_64 dist/SHA256SUMS
