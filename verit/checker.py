@@ -33,6 +33,9 @@ _EFFECT_SIG = {
     "mapPut": (["map", "string", "string"], "map"),
     "jstr": (["string"], "string"),
     "jnum": (["string"], "int"),
+    "jlen": (["string"], "int"),
+    "jelem": (["string", "int"], "string"),
+    "jquote": (["string"], "string"),
     "argCount": ([], "int"),
     "arg": (["int"], "string"),
 }

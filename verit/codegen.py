@@ -335,9 +335,10 @@ static char *verit_listSet(const char *arr, long i, const char *elem) {
 static char *verit_mapPut(const char *obj, const char *key, const char *val) {
     size_t kl = strlen(key), vl = strlen(val);
     char *qk = verit_jquote(key);
+    size_t qkl = strlen(qk);
     const char *p = verit_jskip(obj);
     if (*p != 123) {
-        char *b = malloc(kl + vl + 8);
+        char *b = malloc(qkl + vl + 8);
         b[0] = 123;
         size_t o = 1;
         memcpy(b + o, qk, strlen(qk)); o += strlen(qk);
@@ -348,7 +349,7 @@ static char *verit_mapPut(const char *obj, const char *key, const char *val) {
         free(qk);
         return b;
     }
-    char *out = malloc(strlen(obj) + kl + vl + 8);
+    char *out = malloc(strlen(obj) + qkl + vl + 8);
     size_t o = 0;
     out[o++] = 123;
     p = verit_jskip(p + 1);
@@ -451,7 +452,7 @@ class _Gen:
                     "split": "string", "join": "string", "charCodeAt": "int",
                     "fromCharCode": "string", "exec": "int", "argCount": "int",
                     "arg": "string", "printErr": "int", "replace": "string",
-                    "mapGet": "string", "jstr": "string", "jnum": "int",
+                    "mapGet": "string", "jstr": "string", "jnum": "int", "jlen": "int", "jelem": "string", "jquote": "string",
                     "listPush": "list", "listSet": "list", "mapPut": "map"}.get(name, "int")
         return "int"
 
@@ -576,6 +577,12 @@ class _Gen:
                 return f'verit_jstr({args[0]})'
             if name == "jnum":
                 return f'atol({args[0]})'
+            if name == "jlen":
+                return f'verit_ajlen({args[0]})'
+            if name == "jelem":
+                return f'verit_ajelem({args[0]}, {args[1]})'
+            if name == "jquote":
+                return f'verit_jquote({args[0]})'
             if name == "listPush":
                 return f'verit_listPush({args[0]}, {args[1]})'
             if name == "listSet":

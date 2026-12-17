@@ -120,6 +120,8 @@ class Interp:
     def _app(self, x: dict, env: dict) -> Any:
         name = x["fn"]
         args = [self.eval_expr(a, env) for a in x["args"]]
+        if name in self.fns:
+            return self.call(name, args)
         if name == "print":
             self.stdout.write(args[0] + "\n")
             return 0
@@ -147,6 +149,15 @@ class Interp:
             return _json.loads(args[0]) if args[0].startswith('"') else args[0]
         if name == "jnum":
             return int(args[0])
+        if name == "jlen":
+            import json as _json
+            return len(_json.loads(args[0]))
+        if name == "jelem":
+            import json as _json
+            return _json.dumps(_json.loads(args[0])[args[1]])
+        if name == "jquote":
+            import json as _json
+            return _json.dumps(args[0])
         if name == "listPush":
             import json as _json
             v = _json.loads(args[1]) if isinstance(args[1], str) else args[1]
@@ -207,8 +218,6 @@ class Interp:
             return len(self.argv)
         if name == "arg":
             return self.argv[args[0]]
-        if name in self.fns:
-            return self.call(name, args)
         raise RuntimeFailure(VeritError("UNKNOWN_FN", f"call to unknown function '{name}'", node=x.get("id")))
 
 
