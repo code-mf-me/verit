@@ -13,12 +13,41 @@ _EFFECT_SIG = {
     "readLine": ([], "string"),
     "readFile": (["string"], "string"),
     "writeFile": (["string", "string"], "int"),
-    "len": (["string"], "int"),
-    "at": (["string", "int"], "string"),
+    "len": (["any"], "int"),
+    "size": (["string"], "int"),
+    "at": (["any", "int"], "string"),
     "str": (["int"], "string"),
+    "substr": (["string", "int", "int"], "string"),
+    "indexOf": (["string", "string"], "int"),
+    "startsWith": (["string", "string"], "bool"),
+    "split": (["string", "string"], "string"),
+    "join": (["string", "string"], "string"),
+    "charCodeAt": (["string", "int"], "int"),
+    "fromCharCode": (["int"], "string"),
+    "exec": (["string"], "int"),
+    "printErr": (["string"], "int"),
+    "replace": (["string", "string", "string"], "string"),
+    "mapGet": (["map", "string"], "string"),
+    "listPush": (["list", "string"], "list"),
+    "listSet": (["list", "int", "string"], "list"),
+    "mapPut": (["map", "string", "string"], "map"),
+    "jstr": (["string"], "string"),
+    "jnum": (["string"], "int"),
+    "jlen": (["string"], "int"),
+    "jelem": (["string", "int"], "string"),
+    "jquote": (["string"], "string"),
+    "argCount": ([], "int"),
+    "arg": (["int"], "string"),
 }
 
 _ARITH = {"+", "-", "*", "%"}
+
+
+def _compat(want: str, got: str) -> bool:
+    """list/map are string-compatible (JSON text at runtime)."""
+    if want == got or want == "any" or got == "any":
+        return True
+    return {want, got} <= {"string", "list", "map"}
 
 
 def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
@@ -62,6 +91,15 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
             for e in x["body"]:
                 t = typeof(e, env)
             return t
+        if k == "list":
+            for e in x["items"]:
+                typeof(e, env)
+            return "list"
+        if k == "map":
+            for pair in x["pairs"]:
+                typeof(pair[0], env)
+                typeof(pair[1], env)
+            return "map"
         if k == "app":
             name = x["fn"]
             atypes = [typeof(a, env) for a in x["args"]]
@@ -71,9 +109,11 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                     if i < len(pt) and at != "any":
                         if pt[i] == "any":
                             pt[i] = at
-                        elif pt[i] != at:
+                        elif not _compat(pt[i], at):
                             raise VeritError("TYPE_MISMATCH", f"{name} param {i} used as {pt[i]} and {at}")
-                return "int"
+                        elif pt[i] != at:
+                            pt[i] = "string"
+                return fns[name].get("returns", "int")
             return _EFFECT_SIG.get(name, ([], "any"))[1]
         return "any"
 
@@ -120,6 +160,9 @@ class Checker:
         ret_type = "int"
         for e in fn["body"]:
             ret_type = self.type_of(e)
+        declared = fn.get("returns", "int")
+        if declared != "any" and not _compat(declared, ret_type):
+            self._err("TYPE_MISMATCH", f"{fn['name']} declared returns {declared} but body is {ret_type}", fn["id"])
         self.env["ret"] = ret_type
         for ens in fn["ensures"]:
             t = self.type_of(ens)
@@ -162,6 +205,10 @@ class Checker:
                     self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
                 return "bool"
             if op in ("=", "!="):
+                if lt in ("list", "map"):
+                    lt = "string"
+                if rt in ("list", "map"):
+                    rt = "string"
                 if lt != rt and "any" not in (lt, rt):
                     self._err("TYPE_MISMATCH", f"'{op}' compares {lt} with {rt}", x.get("id"))
                 return "bool"
@@ -186,7 +233,7 @@ class Checker:
                 self._err("TYPE_MISMATCH", f"if condition must be bool, got {ct}", x["cond"].get("id"))
             tt = self.type_of(x["then"])
             et = self.type_of(x["otherwise"])
-            if tt == et or "any" in (tt, et):
+            if _compat(tt, et):
                 return tt if et == "any" else et
             self._err("TYPE_MISMATCH", f"if branches differ: {tt} vs {et}", x.get("id"))
             return "any"
@@ -198,6 +245,17 @@ class Checker:
             bt = self.type_of(x["body"])
             self.env = saved
             return bt
+        if k == "list":
+            for e in x["items"]:
+                self.type_of(e)
+            return "list"
+        if k == "map":
+            for pair in x["pairs"]:
+                kt = self.type_of(pair[0])
+                if kt not in ("string", "any"):
+                    self._err("TYPE_MISMATCH", f"map key must be string, got {kt}", pair[0].get("id"))
+                self.type_of(pair[1])
+            return "map"
         if k == "app":
             fname = x["fn"]
             args = [self.type_of(a) for a in x["args"]]
@@ -207,16 +265,16 @@ class Checker:
                     self._err("ARITY", f"{fname} expects {len(f['params'])} args, got {len(args)}", x.get("id"))
                 else:
                     for want, got in zip(self.param_types.get(fname, []), args):
-                        if want != got and got != "any" and want != "any":
+                        if not _compat(want, got):
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
-                return "int"
+                return f.get("returns", "int")
             if fname in _EFFECT_SIG:
                 sig, ret = _EFFECT_SIG[fname]
                 if len(args) != len(sig):
                     self._err("ARITY", f"{fname} expects {len(sig)} args, got {len(args)}", x.get("id"))
                 else:
                     for want, got in zip(sig, args):
-                        if want != got and got != "any":
+                        if not _compat(want, got):
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
                 return ret
             self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))

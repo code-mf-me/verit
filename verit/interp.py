@@ -5,6 +5,8 @@ same contracts at run time (see codegen).
 """
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from typing import Any, TextIO
 
@@ -18,10 +20,12 @@ class RuntimeFailure(Exception):
 
 
 class Interp:
-    def __init__(self, module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout):
+    def __init__(self, module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout,
+                 argv: list[str] | None = None):
         self.fns = {f["name"]: f for f in module}
         self.stdin = stdin
         self.stdout = stdout
+        self.argv = list(sys.argv[1:] if argv is None else argv)
 
     def call(self, name: str, args: list[Any]) -> Any:
         fn = self.fns.get(name)
@@ -71,6 +75,10 @@ class Interp:
         if k == "let":
             v = self.eval_expr(x["value"], env)
             return self.eval_expr(x["body"], env | {x["name"]: v})
+        if k == "list":
+            return [self.eval_expr(e, env) for e in x["items"]]
+        if k == "map":
+            return {self.eval_expr(k, env): self.eval_expr(v, env) for k, v in x["pairs"]}
         if k == "app":
             return self._app(x, env)
         raise RuntimeFailure(VeritError("BAD_NODE", f"cannot evaluate node kind {k!r}", node=x.get("id")))
@@ -112,6 +120,8 @@ class Interp:
     def _app(self, x: dict, env: dict) -> Any:
         name = x["fn"]
         args = [self.eval_expr(a, env) for a in x["args"]]
+        if name in self.fns:
+            return self.call(name, args)
         if name == "print":
             self.stdout.write(args[0] + "\n")
             return 0
@@ -127,12 +137,87 @@ class Interp:
             return 0
         if name == "len":
             return len(args[0])
+        if name == "size":
+            return len(args[0])
+        if name == "mapGet":
+            import json as _json
+            m = _json.loads(args[0]) if isinstance(args[0], str) else args[0]
+            v = m.get(args[1])
+            return _json.dumps(v) if v is not None else "null"
+        if name == "jstr":
+            import json as _json
+            return _json.loads(args[0]) if args[0].startswith('"') else args[0]
+        if name == "jnum":
+            return int(args[0])
+        if name == "jlen":
+            import json as _json
+            return len(_json.loads(args[0]))
+        if name == "jelem":
+            import json as _json
+            return _json.dumps(_json.loads(args[0])[args[1]])
+        if name == "jquote":
+            import json as _json
+            return _json.dumps(args[0])
+        if name == "listPush":
+            import json as _json
+            v = _json.loads(args[1]) if isinstance(args[1], str) else args[1]
+            if isinstance(args[0], str):
+                l = _json.loads(args[0])
+                l.append(v)
+                return _json.dumps(l)
+            return args[0] + [v]
+        if name == "listSet":
+            import json as _json
+            v = _json.loads(args[2]) if isinstance(args[2], str) else args[2]
+            if isinstance(args[0], str):
+                l = _json.loads(args[0])
+                l[args[1]] = v
+                return _json.dumps(l)
+            l = list(args[0])
+            l[args[1]] = v
+            return l
+        if name == "mapPut":
+            import json as _json
+            v = _json.loads(args[2]) if isinstance(args[2], str) else args[2]
+            if isinstance(args[0], str):
+                m = _json.loads(args[0])
+                m[args[1]] = v
+                return _json.dumps(m)
+            m = dict(args[0])
+            m[args[1]] = v
+            return m
         if name == "at":
+            import json as _json
+            if isinstance(args[0], list):
+                return _json.dumps(args[0][args[1]])
             return args[0][args[1]]
         if name == "str":
             return str(args[0])
-        if name in self.fns:
-            return self.call(name, args)
+        if name == "substr":
+            return args[0][args[1]:args[1] + args[2]]
+        if name == "indexOf":
+            return args[0].find(args[1])
+        if name == "startsWith":
+            return args[0].startswith(args[1])
+        if name == "split":
+            return json.dumps(args[0].split(args[1]))
+        if name == "join":
+            return args[1].join(json.loads(args[0]))
+        if name == "charCodeAt":
+            return ord(args[0][args[1]])
+        if name == "fromCharCode":
+            return chr(args[0])
+        if name == "exec":
+            return subprocess.run(args[0], shell=True).returncode
+        if name == "printErr":
+            sys.stderr.write(args[0] + "\n")
+            return 0
+        if name == "replace":
+            return args[0].replace(args[1], args[2])
+        if name == "argCount":
+            return len(self.argv)
+        if name == "arg":
+            return self.argv[args[0]]
         raise RuntimeFailure(VeritError("UNKNOWN_FN", f"call to unknown function '{name}'", node=x.get("id")))
 
 
@@ -142,5 +227,6 @@ def _truthy(v: Any) -> bool:
     raise RuntimeFailure(VeritError("TYPE_MISMATCH", "condition must be bool"))
 
 
-def run_module(module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> Any:
-    return Interp(module, stdin, stdout).call("main", [])
+def run_module(module: list[dict], stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout,
+               argv: list[str] | None = None) -> Any:
+    return Interp(module, stdin, stdout, argv).call("main", [])

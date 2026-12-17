@@ -24,6 +24,14 @@ def render_expr(x: dict) -> str:
         return f'(if {render_expr(x["cond"])} {render_expr(x["then"])} {render_expr(x["otherwise"])})'
     if k == "let":
         return f'(let {x["name"]} {render_expr(x["value"])} {render_expr(x["body"])})'
+    if k == "list":
+        return "(list " + " ".join(render_expr(e) for e in x["items"]) + ")"
+    if k == "map":
+        parts = []
+        for kk, vv in x["pairs"]:
+            parts.append(render_expr(kk))
+            parts.append(render_expr(vv))
+        return "(map " + " ".join(parts) + ")"
     if k == "app":
         inner = " ".join(render_expr(a) for a in x["args"])
         return f'({x["fn"]} {inner})' if inner else f'({x["fn"]})'
@@ -32,6 +40,8 @@ def render_expr(x: dict) -> str:
 
 def render_program(fn: dict) -> str:
     parts = [f'(def {fn["name"]} ({" ".join(fn["params"])})']
+    if fn.get("returns", "int") != "int":
+        parts.append(f'  (returns {fn["returns"]})')
     if fn["requires"]:
         parts.append("  (requires " + " ".join(render_expr(r) for r in fn["requires"]) + ")")
     if fn["ensures"]:

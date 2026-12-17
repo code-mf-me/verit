@@ -33,6 +33,364 @@ static char *verit_str(long n) {
     snprintf(b, 32, "%ld", n);
     return b;
 }
+static int verit_argc_g;
+static char **verit_argv_g;
+static char *verit_substr(const char *s, long i, long n) {
+    char *b = malloc(n + 1);
+    memcpy(b, s + i, n);
+    b[n] = 0;
+    return b;
+}
+static long verit_indexOf(const char *s, const char *sub) {
+    const char *p = strstr(s, sub);
+    return p ? (long)(p - s) : -1;
+}
+static char *verit_escape(const char *s) {
+    size_t n = strlen(s), cap = n * 6 + 1;
+    char *b = malloc(cap);
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == 34 || c == 92) { b[o++] = 92; b[o++] = (char)c; }
+        else if (c == 10) { b[o++] = 92; b[o++] = 'n'; }
+        else if (c == 9) { b[o++] = 92; b[o++] = 't'; }
+        else b[o++] = (char)c;
+    }
+    b[o] = 0;
+    return b;
+}
+static char *verit_split(const char *s, const char *sep) {
+    size_t sl = strlen(sep), cap = strlen(s) * 6 + 16;
+    char *out = malloc(cap);
+    size_t o = 0;
+    out[o++] = '[';
+    const char *p = s, *q;
+    int first = 1;
+    while ((q = strstr(p, sep)) != NULL) {
+        char *seg = malloc(q - p + 1);
+        memcpy(seg, p, q - p);
+        seg[q - p] = 0;
+        char *e = verit_escape(seg);
+        if (!first) out[o++] = ',';
+        first = 0;
+        out[o++] = '"';
+        strcpy(out + o, e);
+        o += strlen(e);
+        out[o++] = '"';
+        free(seg);
+        free(e);
+        p = q + sl;
+    }
+    char *e = verit_escape(p);
+    if (!first) out[o++] = ',';
+    out[o++] = '"';
+    strcpy(out + o, e);
+    o += strlen(e);
+    out[o++] = '"';
+    free(e);
+    out[o++] = ']';
+    out[o] = 0;
+    return out;
+}
+static char *verit_join(const char *arr, const char *sep) {
+    size_t cap = strlen(arr) + strlen(sep) * 16 + 16;
+    char *out = malloc(cap);
+    size_t o = 0;
+    const char *p = arr + 1;
+    int first = 1;
+    while (*p && *p != ']') {
+        if (*p == ',') { p++; continue; }
+        if (*p == '"') {
+            p++;
+            if (!first) { strcpy(out + o, sep); o += strlen(sep); }
+            first = 0;
+            while (*p && *p != '"') {
+                if (*p == 92 && p[1]) {
+                    p++;
+                    if (*p == 'n') out[o++] = 10;
+                    else if (*p == 't') out[o++] = 9;
+                    else out[o++] = *p;
+                    p++;
+                } else {
+                    out[o++] = *p++;
+                }
+            }
+            if (*p == '"') p++;
+        } else {
+            while (*p && *p != ',' && *p != ']') p++;
+        }
+    }
+    out[o] = 0;
+    return out;
+}
+static char *verit_replace(const char *s, const char *from, const char *to) {
+    size_t fl = strlen(from), tl = strlen(to), cap = strlen(s) * (tl + 1) + 1;
+    char *out = malloc(cap);
+    size_t o = 0;
+    const char *p = s;
+    while (*p) {
+        if (strncmp(p, from, fl) == 0) {
+            strcpy(out + o, to);
+            o += tl;
+            p += fl;
+        } else {
+            out[o++] = *p++;
+        }
+    }
+    out[o] = 0;
+    return out;
+}
+static char *verit_fromCharCode(long n) {
+    char *b = malloc(2);
+    b[0] = (char)n;
+    b[1] = 0;
+    return b;
+}
+
+static const char *verit_jskip(const char *p) {
+    while (*p == 32 || *p == 9 || *p == 10 || *p == 13) p++;
+    return p;
+}
+static const char *verit_jvale(const char *p) {
+    p = verit_jskip(p);
+    if (*p == 34) {
+        p++;
+        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }
+        if (*p == 34) p++;
+        return p;
+    }
+    if (*p == 91 || *p == 123) {
+        char open = *p;
+        char close = (open == 91) ? 93 : 125;
+        int depth = 0;
+        while (*p) {
+            if (*p == 34) {
+                p++;
+                while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }
+                if (*p == 34) p++;
+                continue;
+            }
+            if (*p == open) depth++;
+            else if (*p == close) { depth--; if (depth == 0) { p++; return p; } }
+            p++;
+        }
+        return p;
+    }
+    while (*p && *p != 44 && *p != 93 && *p != 125) p++;
+    return p;
+}
+static long verit_ajlen(const char *arr) {
+    const char *p = verit_jskip(arr);
+    if (*p != 91) return 0;
+    p = verit_jskip(p + 1);
+    if (*p == 93) return 0;
+    long n = 1;
+    while (*p) {
+        p = verit_jvale(p);
+        p = verit_jskip(p);
+        if (*p == 44) { n++; p = verit_jskip(p + 1); }
+        else break;
+    }
+    return n;
+}
+static char *verit_ajelem(const char *arr, long i) {
+    const char *p = verit_jskip(arr);
+    if (*p != 91) return "null";
+    p = verit_jskip(p + 1);
+    long idx = 0;
+    while (*p && *p != 93) {
+        const char *e = verit_jvale(p);
+        if (idx == i) {
+            char *b = malloc(e - p + 1);
+            memcpy(b, p, e - p);
+            b[e - p] = 0;
+            return b;
+        }
+        idx++;
+        p = verit_jskip(e);
+        if (*p == 44) p = verit_jskip(p + 1);
+        else break;
+    }
+    return "null";
+}
+static long verit_len(const char *s) {
+    const char *p = verit_jskip(s);
+    if (*p == 91) return verit_ajlen(s);
+    return (long)strlen(s);
+}
+static char *verit_at(const char *s, long i) {
+    const char *p = verit_jskip(s);
+    if (*p == 91) return verit_ajelem(s, i);
+    char *b = malloc(2);
+    b[0] = s[i];
+    b[1] = 0;
+    return b;
+}
+static char *verit_jfield(const char *obj, const char *key) {
+    const char *p = verit_jskip(obj);
+    if (*p != 123) return "null";
+    p = verit_jskip(p + 1);
+    while (*p && *p != 125) {
+        p = verit_jskip(p);
+        if (*p != 34) return "null";
+        const char *ks = ++p;
+        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }
+        size_t klen = (size_t)(p - ks);
+        if (*p == 34) p++;
+        p = verit_jskip(p);
+        if (*p == 58) p++;
+        const char *v = verit_jvale(p);
+        if (klen == strlen(key) && strncmp(ks, key, klen) == 0) {
+            char *b = malloc(v - p + 1);
+            memcpy(b, p, v - p);
+            b[v - p] = 0;
+            return b;
+        }
+        p = verit_jskip(v);
+        if (*p == 44) p = verit_jskip(p + 1);
+        else break;
+    }
+    return "null";
+}
+static char *verit_jstr(const char *s) {
+    size_t n = strlen(s);
+    char *b = malloc(n + 1);
+    size_t o = 0;
+    const char *p = s;
+    if (*p == 34) p++;
+    while (*p && *p != 34) {
+        if (*p == 92 && p[1]) {
+            p++;
+            if (*p == 110) b[o++] = 10;
+            else if (*p == 116) b[o++] = 9;
+            else b[o++] = *p;
+            p++;
+        } else b[o++] = *p++;
+    }
+    b[o] = 0;
+    return b;
+}
+
+static char *verit_jquote(const char *s) {
+    char *e = verit_escape(s);
+    size_t n = strlen(e);
+    char *b = malloc(n + 3);
+    b[0] = 34;
+    strcpy(b + 1, e);
+    b[n + 1] = 34;
+    b[n + 2] = 0;
+    free(e);
+    return b;
+}
+static char *verit_listPush(const char *arr, const char *elem) {
+    size_t al = strlen(arr), el = strlen(elem);
+    int empty = (al >= 2 && arr[1] == 91 + 0 && 0);
+    const char *p = verit_jskip(arr);
+    int isempty = (p[0] == 91 && verit_jskip(p + 1)[0] == 93);
+    char *b = malloc(al + el + 4);
+    if (isempty) {
+        b[0] = 91;
+        memcpy(b + 1, elem, el);
+        b[1 + el] = 93;
+        b[2 + el] = 0;
+    } else {
+        memcpy(b, arr, al - 1);
+        b[al - 1] = 44;
+        memcpy(b + al, elem, el);
+        b[al + el] = 93;
+        b[al + el + 1] = 0;
+    }
+    return b;
+}
+static char *verit_listSet(const char *arr, long i, const char *elem) {
+    size_t el = strlen(elem);
+    const char *p = verit_jskip(arr);
+    if (*p != 91) return "[]";
+    char *out = malloc(strlen(arr) + el + 4);
+    size_t o = 0;
+    out[o++] = 91;
+    p = verit_jskip(p + 1);
+    long idx = 0;
+    int first = 1;
+    while (*p && *p != 93) {
+        const char *e = verit_jvale(p);
+        if (!first) out[o++] = 44;
+        first = 0;
+        if (idx == i) {
+            memcpy(out + o, elem, el);
+            o += el;
+        } else {
+            memcpy(out + o, p, e - p);
+            o += (size_t)(e - p);
+        }
+        idx++;
+        p = verit_jskip(e);
+        if (*p == 44) p = verit_jskip(p + 1);
+        else break;
+    }
+    out[o++] = 93;
+    out[o] = 0;
+    return out;
+}
+static char *verit_mapPut(const char *obj, const char *key, const char *val) {
+    size_t kl = strlen(key), vl = strlen(val);
+    char *qk = verit_jquote(key);
+    size_t qkl = strlen(qk);
+    const char *p = verit_jskip(obj);
+    if (*p != 123) {
+        char *b = malloc(qkl + vl + 8);
+        b[0] = 123;
+        size_t o = 1;
+        memcpy(b + o, qk, strlen(qk)); o += strlen(qk);
+        b[o++] = 58;
+        memcpy(b + o, val, vl); o += vl;
+        b[o++] = 125;
+        b[o] = 0;
+        free(qk);
+        return b;
+    }
+    char *out = malloc(strlen(obj) + qkl + vl + 8);
+    size_t o = 0;
+    out[o++] = 123;
+    p = verit_jskip(p + 1);
+    int first = 1, done = 0;
+    while (*p && *p != 125) {
+        p = verit_jskip(p);
+        if (*p != 34) break;
+        const char *ks = ++p;
+        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }
+        size_t klen = (size_t)(p - ks);
+        if (*p == 34) p++;
+        p = verit_jskip(p);
+        if (*p == 58) p++;
+        const char *v = verit_jvale(p);
+        int match = (klen == kl && strncmp(ks, key, klen) == 0);
+        if (!first) out[o++] = 44;
+        first = 0;
+        if (match) {
+            memcpy(out + o, qk, strlen(qk)); o += strlen(qk);
+            out[o++] = 58;
+            memcpy(out + o, val, vl); o += vl;
+            done = 1;
+        } else {
+            memcpy(out + o, ks - 1, (size_t)(v - ks) + 1);
+            o += (size_t)(v - ks) + 1;
+        }
+        p = verit_jskip(v);
+        if (*p == 44) p = verit_jskip(p + 1);
+        else break;
+    }
+    if (!done) {
+        if (!first) out[o++] = 44;
+        memcpy(out + o, qk, strlen(qk)); o += strlen(qk);
+        out[o++] = 58;
+        memcpy(out + o, val, vl); o += vl;
+    }
+    out[o++] = 125;
+    out[o] = 0;
+    free(qk);
+    return out;
+}
 """
 
 _ARITH = {"+", "-", "*", "%"}
@@ -80,14 +438,26 @@ class _Gen:
             bt = self.typeof(x["body"])
             self.env = saved
             return bt
+        if k == "list":
+            return "list"
+        if k == "map":
+            return "map"
         if k == "app":
             name = x["fn"]
+            if name in self.fns:
+                return self.fns[name].get("returns", "int")
             return {"print": "int", "readLine": "string", "readFile": "string",
-                    "writeFile": "int", "len": "int", "at": "string", "str": "string"}.get(name, "int")
+                    "writeFile": "int", "len": "int", "size": "int", "at": "string", "str": "string",
+                    "substr": "string", "indexOf": "int", "startsWith": "bool",
+                    "split": "string", "join": "string", "charCodeAt": "int",
+                    "fromCharCode": "string", "exec": "int", "argCount": "int",
+                    "arg": "string", "printErr": "int", "replace": "string",
+                    "mapGet": "string", "jstr": "string", "jnum": "int", "jlen": "int", "jelem": "string", "jquote": "string",
+                    "listPush": "list", "listSet": "list", "mapPut": "map"}.get(name, "int")
         return "int"
 
     def ctype(self, t: str) -> str:
-        return "char *" if t == "string" else "long"
+        return "char *" if t in ("string", "list", "map") else "long"
 
     def expr(self, x: dict) -> str:
         k = x["kind"]
@@ -109,7 +479,9 @@ class _Gen:
                 return f'!({self.expr(x["lhs"])})'
             l, r = self.expr(x["lhs"]), self.expr(x["rhs"])
             if op in ("=", "!="):
-                if self.typeof(x["lhs"]) == "string" or self.typeof(x["rhs"]) == "string":
+                lt2 = self.typeof(x["lhs"])
+                rt2 = self.typeof(x["rhs"])
+                if "string" in (lt2, rt2) or "list" in (lt2, rt2) or "map" in (lt2, rt2):
                     eq = f'(strcmp({l}, {r}) == 0)'
                 else:
                     eq = f'({l} == {r})'
@@ -135,6 +507,48 @@ class _Gen:
             body = self.expr(x["body"])
             self.env = saved
             return f'({{ {self.ctype(vt)} {cname} = {val}; {body}; }})'
+        if k == "list":
+            parts = []
+            for e in x["items"]:
+                t = self.typeof(e)
+                ce = self.expr(e)
+                if t == "string":
+                    parts.append(f'verit_jquote({ce})')
+                elif t == "bool":
+                    parts.append(f'({ce} ? "1" : "0")')
+                else:
+                    parts.append(f'verit_str({ce})')
+            if not parts:
+                return '"[]"'
+            out = '"["'
+            for i, pe in enumerate(parts):
+                if i:
+                    out = f'verit_concat({out}, ",")'
+                out = f'verit_concat({out}, {pe})'
+            return f'verit_concat({out}, "]")'
+        if k == "map":
+            parts = []
+            for kk, vv in x["pairs"]:
+                kc = self.expr(kk)
+                vt = self.typeof(vv)
+                vc = self.expr(vv)
+                if vt == "string":
+                    vpart = f'verit_jquote({vc})'
+                elif vt == "bool":
+                    vpart = f'({vc} ? "1" : "0")'
+                elif vt in ("list", "map"):
+                    vpart = vc
+                else:
+                    vpart = f'verit_str({vc})'
+                parts.append(f'verit_concat(verit_concat(verit_jquote({kc}), ":"), {vpart})')
+            if not parts:
+                return '"{}"'
+            out = '"{"'
+            for i, pe in enumerate(parts):
+                if i:
+                    out = f'verit_concat({out}, ",")'
+                out = f'verit_concat({out}, {pe})'
+            return f'verit_concat({out}, "}}")'
         if k == "app":
             name = x["fn"]
             args = [self.expr(a) for a in x["args"]]
@@ -152,11 +566,55 @@ class _Gen:
                         f'verit_fail("IO_ERROR", "cannot open file for writing", "{x.get("id", "")}"); '
                         f'fputs({args[1]}, f); fclose(f); 0L; }})')
             if name == "len":
-                return f'((long)strlen({args[0]}))'
+                return f'verit_len({args[0]})'
+            if name == "size":
+                return f'strlen({args[0]})'
             if name == "at":
-                return (f'({{ char *b = malloc(2); b[0] = {args[0]}[{args[1]}]; b[1] = 0; b; }})')
+                return f'verit_at({args[0]}, {args[1]})'
+            if name == "mapGet":
+                return f'verit_jfield({args[0]}, {args[1]})'
+            if name == "jstr":
+                return f'verit_jstr({args[0]})'
+            if name == "jnum":
+                return f'atol({args[0]})'
+            if name == "jlen":
+                return f'verit_ajlen({args[0]})'
+            if name == "jelem":
+                return f'verit_ajelem({args[0]}, {args[1]})'
+            if name == "jquote":
+                return f'verit_jquote({args[0]})'
+            if name == "listPush":
+                return f'verit_listPush({args[0]}, {args[1]})'
+            if name == "listSet":
+                return f'verit_listSet({args[0]}, {args[1]}, {args[2]})'
+            if name == "mapPut":
+                return f'verit_mapPut({args[0]}, {args[1]}, {args[2]})' 
             if name == "str":
                 return f'verit_str({args[0]})'
+            if name == "substr":
+                return f'verit_substr({args[0]}, {args[1]}, {args[2]})'
+            if name == "indexOf":
+                return f'verit_indexOf({args[0]}, {args[1]})'
+            if name == "startsWith":
+                return f'(strncmp({args[0]}, {args[1]}, strlen({args[1]})) == 0)'
+            if name == "split":
+                return f'verit_split({args[0]}, {args[1]})'
+            if name == "join":
+                return f'verit_join({args[0]}, {args[1]})'
+            if name == "charCodeAt":
+                return f'((long)(unsigned char){args[0]}[{args[1]}])'
+            if name == "fromCharCode":
+                return f'verit_fromCharCode({args[0]})'
+            if name == "exec":
+                return f'((long)(system({args[0]}) >> 8))'
+            if name == "printErr":
+                return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
+            if name == "replace":
+                return f'verit_replace({args[0]}, {args[1]}, {args[2]})'
+            if name == "argCount":
+                return '((long)(verit_argc_g - 1))'
+            if name == "arg":
+                return f'verit_argv_g[{args[0]} + 1]'
             if name in self.fns:
                 return f'{_cname(name)}({", ".join(args)})'
             raise VeritError("UNKNOWN_FN", f"call to unknown function '{name}'", node=x.get("id"))
@@ -169,13 +627,14 @@ class _Gen:
         cparams = [p.replace("-", "_") for p in fn["params"]]
         self.cenv = dict(zip(fn["params"], cparams))
         params = ", ".join(f'{self.ctype(t)} {cp}' for cp, t in zip(cparams, ptypes)) or "void"
-        lines = [f"static long {_cname(name)}({params}) {{"]
+        retc = self.ctype(fn.get("returns", "int"))
+        lines = [f"static {retc} {_cname(name)}({params}) {{"]
         for req in fn["requires"]:
             lines.append(f'  if (!({self.expr(req)})) verit_fail("REQUIRES_FAIL", "requires violated", "{req.get("id", "")}");')
         for e in fn["body"][:-1]:
             lines.append(f"  (void)({self.expr(e)});")
         last = fn["body"][-1]
-        lines.append(f"  long ret = {self.expr(last)};")
+        lines.append(f"  {retc} ret = {self.expr(last)};")
         for ens in fn["ensures"]:
             lines.append(f'  if (!({self.expr(ens)})) verit_fail("ENSURES_FAIL", "ensures violated", "{ens.get("id", "")}");')
         lines.append("  return ret;")
@@ -187,14 +646,14 @@ def gen_c(module: list[dict]) -> str:
     g = _Gen(module)
     parts = [_HEADER]
     parts.append("\n".join(
-        f'static long {_cname(f["name"])}({", ".join(g.ctype(t) + " " + p.replace("-", "_") for p, t in zip(f["params"], g.ptypes.get(f["name"], []))) or "void"});'
+        f'static {g.ctype(f.get("returns", "int"))} {_cname(f["name"])}({", ".join(g.ctype(t) + " " + p.replace("-", "_") for p, t in zip(f["params"], g.ptypes.get(f["name"], []))) or "void"});'
         for f in module))
     parts.append("")
     for f in module:
         parts.append(g.gen_fn(f))
         parts.append("")
     if any(f["name"] == "main" for f in module):
-        parts.append("int main(void) {\n  verit_main();\n  return 0;\n}")
+        parts.append("int main(int argc, char **argv) {\n  verit_argc_g = argc;\n  verit_argv_g = argv;\n  return (int)verit_main();\n}")
     return "\n".join(parts)
 
 

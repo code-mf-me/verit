@@ -43,6 +43,22 @@ With the downloaded binary, replace `bin/verit` with `./verit-linux-x86_64`.
 
 See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 
+## Native binary (dogfooded, no Python at run time)
+
+`cli.verit` is the whole toolchain written in verit. One Python bootstrap
+builds the first native binary; after that the binary rebuilds itself and
+compiles any verit program — Python is no longer needed:
+
+```bash
+make                # python3 bin/verit build cli.verit -o dist/verit (one-time bootstrap)
+make selfhost       # dist/verit build cli.verit  ->  rebuilds itself natively
+make examples       # compile the examples with the native binary
+./dist/verit build examples/hello/hello.verit -o hello && ./hello
+```
+
+Distribute `dist/verit` + a C compiler (`cc`): anyone can then compile and
+run verit programs with `verit build prog.verit -o prog`.
+
 ## Language sketch
 
 ```lisp
@@ -62,7 +78,9 @@ See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests
+make test          # both suites below
+make test-py       # Python unittest suite (tests the Python toolchain)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (40 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,

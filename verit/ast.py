@@ -56,13 +56,24 @@ def begin(body: list[dict]) -> dict:
     return {"kind": "begin", "body": body, "id": _id("begin", json.dumps(body, sort_keys=True))}
 
 
+def list_(items: list[dict]) -> dict:
+    return {"kind": "list", "items": items,
+            "id": _id("list", json.dumps(items, sort_keys=True))}
+
+
+def map_(pairs: list[tuple[dict, dict]]) -> dict:
+    return {"kind": "map", "pairs": [[k, v] for k, v in pairs],
+            "id": _id("map", json.dumps(pairs, sort_keys=True))}
+
+
 def app(fn: str, args: list[dict]) -> dict:
     return {"kind": "app", "fn": fn, "args": args,
             "id": _id("app", fn + json.dumps(args, sort_keys=True))}
 
 
-def fun(name: str, params: list[str], requires: list[dict], ensures: list[dict], body: list[dict]) -> dict:
-    return {"kind": "fun", "name": name, "params": params,
+def fun(name: str, params: list[str], requires: list[dict], ensures: list[dict], body: list[dict],
+        returns: str = "int") -> dict:
+    return {"kind": "fun", "name": name, "params": params, "returns": returns,
             "requires": requires, "ensures": ensures, "body": body,
             "id": _id("fun", name + ",".join(params))}
 
