@@ -73,9 +73,10 @@ run verit programs with `verit build prog.verit -o prog`.
 ```
 
 - values: ints, bools, strings
-- arithmetic `(+ - * %)`, comparisons, `(and or not)`, `(if c t e)`, `(let x v body ...)`
+- arithmetic `(+ - * / %)` (integer division truncates toward zero; `/ 0` and `% 0` fail with `DIV_ZERO`), comparisons, `(and or not)`, `(if c t e)`, `(let x v body ...)`
 - recursion by function name
-- effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`
+- effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
+- numeric builtins: `abs`, `min`, `max`, `gcd`, `pow` (int, truncating; `pow` with negative exponent fails with `BAD_ARG`)
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
 
 ## Tests
@@ -83,7 +84,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (40 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (47 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,

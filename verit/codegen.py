@@ -17,8 +17,21 @@ from .errors import VeritError
 _HEADER = """#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <sys/wait.h>
 
+static void verit_fail(const char *code, const char *msg, const char *node);
+static long verit_gcd(long a, long b) {
+    a = a < 0 ? -a : a; b = b < 0 ? -b : b;
+    while (b) { long t = a % b; a = b; b = t; }
+    return a;
+}
+static long verit_pow(long a, long b) {
+    if (b < 0) verit_fail("BAD_ARG", "pow: negative exponent", "");
+    long r = 1;
+    while (b > 0) { if (b & 1) r *= a; a *= a; b >>= 1; }
+    return r;
+}
 static void verit_fail(const char *code, const char *msg, const char *node) {
     fprintf(stderr, "{\\"code\\":\\"%s\\",\\"message\\":\\"%s\\",\\"node\\":\\"%s\\"}\\n", code, msg, node ? node : "");
     exit(1);
@@ -145,6 +158,27 @@ static char *verit_fromCharCode(long n) {
     char *b = malloc(2);
     b[0] = (char)n;
     b[1] = 0;
+    return b;
+}
+static char *verit_trim(const char *s) {
+    while (isspace((unsigned char)*s)) s++;
+    size_t n = strlen(s);
+    while (n > 0 && isspace((unsigned char)s[n - 1])) n--;
+    char *b = malloc(n + 1);
+    memcpy(b, s, n);
+    b[n] = 0;
+    return b;
+}
+static char *verit_toUpper(const char *s) {
+    char *b = malloc(strlen(s) + 1);
+    for (size_t i = 0; s[i]; i++) b[i] = (char)toupper((unsigned char)s[i]);
+    b[strlen(s)] = 0;
+    return b;
+}
+static char *verit_toLower(const char *s) {
+    char *b = malloc(strlen(s) + 1);
+    for (size_t i = 0; s[i]; i++) b[i] = (char)tolower((unsigned char)s[i]);
+    b[strlen(s)] = 0;
     return b;
 }
 
@@ -394,7 +428,7 @@ static char *verit_mapPut(const char *obj, const char *key, const char *val) {
 }
 """
 
-_ARITH = {"+", "-", "*", "%"}
+_ARITH = {"+", "-", "*", "/", "%"}
 
 
 def _cname(name: str) -> str:
@@ -454,7 +488,10 @@ class _Gen:
                     "fromCharCode": "string", "exec": "int", "argCount": "int",
                     "arg": "string", "printErr": "int", "replace": "string",
                     "mapGet": "string", "jstr": "string", "jnum": "int", "jlen": "int", "jelem": "string", "jquote": "string",
-                    "listPush": "list", "listSet": "list", "mapPut": "map"}.get(name, "int")
+                    "listPush": "list", "listSet": "list", "mapPut": "map",
+                    "abs": "int", "min": "int", "max": "int", "gcd": "int", "pow": "int",
+                    "trim": "string", "toUpper": "string", "toLower": "string",
+                    "contains": "bool", "parseInt": "int"}.get(name, "int")
         return "int"
 
     def ctype(self, t: str) -> str:
@@ -492,6 +529,9 @@ class _Gen:
             if op == "%":
                 return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "modulo by zero", "{x.get("id", "")}"), 0L) '
                         f': {l} % {r})')
+            if op == "/":
+                return (f'({r} == 0 ? (verit_fail("DIV_ZERO", "division by zero", "{x.get("id", "")}"), 0L) '
+                        f': {l} / {r})')
             return f'({l} {op} {r})'
         if k == "begin":
             stmts = " ".join(f"(void)({self.expr(e)});" for e in x["body"][:-1])
@@ -570,6 +610,16 @@ class _Gen:
                 return f'verit_len({args[0]})'
             if name == "size":
                 return f'strlen({args[0]})'
+            if name == "abs":
+                return f'(labs({args[0]}))'
+            if name == "min":
+                return f'(({args[0]} < {args[1]}) ? {args[0]} : {args[1]})'
+            if name == "max":
+                return f'(({args[0]} > {args[1]}) ? {args[0]} : {args[1]})'
+            if name == "gcd":
+                return f'verit_gcd({args[0]}, {args[1]})'
+            if name == "pow":
+                return f'verit_pow({args[0]}, {args[1]})'
             if name == "at":
                 return f'verit_at({args[0]}, {args[1]})'
             if name == "mapGet":
@@ -612,6 +662,17 @@ class _Gen:
                 return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
             if name == "replace":
                 return f'verit_replace({args[0]}, {args[1]}, {args[2]})'
+            if name == "trim":
+                return f'verit_trim({args[0]})'
+            if name == "toUpper":
+                return f'verit_toUpper({args[0]})'
+            if name == "toLower":
+                return f'verit_toLower({args[0]})'
+            if name == "contains":
+                return f'(strstr({args[0]}, {args[1]}) != 0)'
+            if name == "parseInt":
+                return (f'({{ char *e; long v = strtol({args[0]}, &e, 10); '
+                        f'if (*e) verit_fail("BAD_ARG", "parseInt: invalid integer", "{x.get("id", "")}"); v; }})')
             if name == "argCount":
                 return '((long)(verit_argc_g - 1))'
             if name == "arg":

@@ -103,6 +103,11 @@ class Interp:
             if r == 0:
                 raise RuntimeFailure(VeritError("DIV_ZERO", "modulo by zero", node=x.get("id")))
             return l % r
+        if op == "/":
+            if r == 0:
+                raise RuntimeFailure(VeritError("DIV_ZERO", "division by zero", node=x.get("id")))
+            q = abs(l) // abs(r)
+            return -q if (l < 0) != (r < 0) else q
         if op == "<":
             return l < r
         if op == "<=":
@@ -139,6 +144,21 @@ class Interp:
             return len(args[0])
         if name == "size":
             return len(args[0])
+        if name == "abs":
+            return abs(args[0])
+        if name == "min":
+            return min(args[0], args[1])
+        if name == "max":
+            return max(args[0], args[1])
+        if name == "gcd":
+            a, b = abs(args[0]), abs(args[1])
+            while b:
+                a, b = b, a % b
+            return a
+        if name == "pow":
+            if args[1] < 0:
+                raise RuntimeFailure(VeritError("BAD_ARG", "pow: negative exponent", node=x.get("id")))
+            return args[0] ** args[1]
         if name == "mapGet":
             import json as _json
             m = _json.loads(args[0]) if isinstance(args[0], str) else args[0]
@@ -214,6 +234,19 @@ class Interp:
             return 0
         if name == "replace":
             return args[0].replace(args[1], args[2])
+        if name == "trim":
+            return args[0].strip()
+        if name == "toUpper":
+            return args[0].upper()
+        if name == "toLower":
+            return args[0].lower()
+        if name == "contains":
+            return args[1] in args[0]
+        if name == "parseInt":
+            try:
+                return int(args[0].strip())
+            except ValueError:
+                raise RuntimeFailure(VeritError("BAD_ARG", f"parseInt: invalid integer '{args[0]}'", node=x.get("id")))
         if name == "argCount":
             return len(self.argv)
         if name == "arg":
