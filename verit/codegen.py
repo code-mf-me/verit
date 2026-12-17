@@ -179,7 +179,7 @@ static const char *verit_jvale(const char *p) {
     while (*p && *p != 44 && *p != 93 && *p != 125) p++;
     return p;
 }
-static long verit_jlen(const char *arr) {
+static long verit_ajlen(const char *arr) {
     const char *p = verit_jskip(arr);
     if (*p != 91) return 0;
     p = verit_jskip(p + 1);
@@ -193,7 +193,7 @@ static long verit_jlen(const char *arr) {
     }
     return n;
 }
-static char *verit_jelem(const char *arr, long i) {
+static char *verit_ajelem(const char *arr, long i) {
     const char *p = verit_jskip(arr);
     if (*p != 91) return "null";
     p = verit_jskip(p + 1);
@@ -215,12 +215,12 @@ static char *verit_jelem(const char *arr, long i) {
 }
 static long verit_len(const char *s) {
     const char *p = verit_jskip(s);
-    if (*p == 91) return verit_jlen(s);
+    if (*p == 91) return verit_ajlen(s);
     return (long)strlen(s);
 }
 static char *verit_at(const char *s, long i) {
     const char *p = verit_jskip(s);
-    if (*p == 91) return verit_jelem(s, i);
+    if (*p == 91) return verit_ajelem(s, i);
     char *b = malloc(2);
     b[0] = s[i];
     b[1] = 0;
@@ -446,7 +446,7 @@ class _Gen:
             if name in self.fns:
                 return self.fns[name].get("returns", "int")
             return {"print": "int", "readLine": "string", "readFile": "string",
-                    "writeFile": "int", "len": "int", "at": "string", "str": "string",
+                    "writeFile": "int", "len": "int", "size": "int", "at": "string", "str": "string",
                     "substr": "string", "indexOf": "int", "startsWith": "bool",
                     "split": "string", "join": "string", "charCodeAt": "int",
                     "fromCharCode": "string", "exec": "int", "argCount": "int",
@@ -566,6 +566,8 @@ class _Gen:
                         f'fputs({args[1]}, f); fclose(f); 0L; }})')
             if name == "len":
                 return f'verit_len({args[0]})'
+            if name == "size":
+                return f'strlen({args[0]})'
             if name == "at":
                 return f'verit_at({args[0]}, {args[1]})'
             if name == "mapGet":

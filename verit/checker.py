@@ -14,6 +14,7 @@ _EFFECT_SIG = {
     "readFile": (["string"], "string"),
     "writeFile": (["string", "string"], "int"),
     "len": (["any"], "int"),
+    "size": (["string"], "int"),
     "at": (["any", "int"], "string"),
     "str": (["int"], "string"),
     "substr": (["string", "int", "int"], "string"),
@@ -37,6 +38,13 @@ _EFFECT_SIG = {
 }
 
 _ARITH = {"+", "-", "*", "%"}
+
+
+def _compat(want: str, got: str) -> bool:
+    """list/map are string-compatible (JSON text at runtime)."""
+    if want == got or want == "any" or got == "any":
+        return True
+    return {want, got} <= {"string", "list", "map"}
 
 
 def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
@@ -98,8 +106,10 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                     if i < len(pt) and at != "any":
                         if pt[i] == "any":
                             pt[i] = at
-                        elif pt[i] != at:
+                        elif not _compat(pt[i], at):
                             raise VeritError("TYPE_MISMATCH", f"{name} param {i} used as {pt[i]} and {at}")
+                        elif pt[i] != at:
+                            pt[i] = "string"
                 return fns[name].get("returns", "int")
             return _EFFECT_SIG.get(name, ([], "any"))[1]
         return "any"
@@ -148,7 +158,7 @@ class Checker:
         for e in fn["body"]:
             ret_type = self.type_of(e)
         declared = fn.get("returns", "int")
-        if declared != "any" and ret_type not in (declared, "any"):
+        if declared != "any" and not _compat(declared, ret_type):
             self._err("TYPE_MISMATCH", f"{fn['name']} declared returns {declared} but body is {ret_type}", fn["id"])
         self.env["ret"] = ret_type
         for ens in fn["ensures"]:
@@ -220,7 +230,7 @@ class Checker:
                 self._err("TYPE_MISMATCH", f"if condition must be bool, got {ct}", x["cond"].get("id"))
             tt = self.type_of(x["then"])
             et = self.type_of(x["otherwise"])
-            if tt == et or "any" in (tt, et):
+            if _compat(tt, et):
                 return tt if et == "any" else et
             self._err("TYPE_MISMATCH", f"if branches differ: {tt} vs {et}", x.get("id"))
             return "any"
@@ -252,7 +262,7 @@ class Checker:
                     self._err("ARITY", f"{fname} expects {len(f['params'])} args, got {len(args)}", x.get("id"))
                 else:
                     for want, got in zip(self.param_types.get(fname, []), args):
-                        if want != got and got != "any" and want != "any":
+                        if not _compat(want, got):
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
                 return f.get("returns", "int")
             if fname in _EFFECT_SIG:
@@ -261,7 +271,7 @@ class Checker:
                     self._err("ARITY", f"{fname} expects {len(sig)} args, got {len(args)}", x.get("id"))
                 else:
                     for want, got in zip(sig, args):
-                        if want != got and got != "any" and want != "any":
+                        if not _compat(want, got):
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
                 return ret
             self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))

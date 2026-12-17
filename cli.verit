@@ -5,7 +5,7 @@
   (if (= (str c) "34") (+ (fromCharCode 92) (fromCharCode 34)) (if (= (str c) "92") (+ (fromCharCode 92) (fromCharCode 92)) (if (= (str c) "10") (+ (fromCharCode 92) (fromCharCode 110)) (if (= (str c) "9") (+ (fromCharCode 92) (fromCharCode 116)) (fromCharCode c))))))
 
 (def jesc (s i out) (returns string) (requires true) (ensures true)
-  (if (< i (len s)) (jesc s (+ i 1) (+ out (escChar (charCodeAt s i)))) (+ out (fromCharCode 34))))
+  (if (< i (size s)) (jesc s (+ i 1) (+ out (escChar (charCodeAt s i)))) (+ out (fromCharCode 34))))
 
 (def isWS (c) (returns bool) (requires true) (ensures true)
   (or (= c 32) (or (= c 10) (or (= c 9) (= c 13)))))
@@ -14,7 +14,7 @@
   (jlenR a 1 1 0 0 0 0))
 
 (def jlenR (a i depth count inStr esc elem) (requires true) (ensures true)
-  (if (< i (len a))
+  (if (< i (size a))
     (let c (charCodeAt a i)
       (if (= inStr 1)
         (if (= esc 1) (jlenR a (+ i 1) depth count 1 0 1)
@@ -31,7 +31,7 @@
     (if (= elem 1) (+ count 1) 0)))
 
 (def jstart (a i idx depth cur inStr esc pd) (requires true) (ensures true)
-  (if (< i (len a))
+  (if (< i (size a))
     (let c (charCodeAt a i)
       (if (= inStr 1)
         (if (= esc 1) (jstart a (+ i 1) idx depth cur 1 0 0)
@@ -57,7 +57,7 @@
     -1))
 
 (def jend (a i depth inStr esc) (requires true) (ensures true)
-  (if (< i (len a))
+  (if (< i (size a))
     (let c (charCodeAt a i)
       (if (= inStr 1)
         (if (= esc 1) (jend a (+ i 1) depth 1 0)
@@ -84,16 +84,16 @@
   (if (= (str c) "110") (fromCharCode 10) (if (= (str c) "116") (fromCharCode 9) (fromCharCode c))))
 
 (def jstrR (s i out esc) (returns string) (requires true) (ensures true)
-  (if (< i (len s)) (if (= esc 1) (jstrR s (+ i 1) (+ out (unescChar (charCodeAt s i))) 0) (if (= (charCodeAt s i) 92) (jstrR s (+ i 1) out 1) (jstrR s (+ i 1) (+ out (at s i)) 0))) out))
+  (if (< i (size s)) (if (= esc 1) (jstrR s (+ i 1) (+ out (unescChar (charCodeAt s i))) 0) (if (= (charCodeAt s i) 92) (jstrR s (+ i 1) out 1) (jstrR s (+ i 1) (+ out (at s i)) 0))) out))
 
 (def jstrFull (tok) (returns string) (requires true) (ensures true)
-  (if (< (len tok) 2) tok (jstrR (substr tok 1 (- (len tok) 2)) 0 "" 0)))
+  (if (< (size tok) 2) tok (jstrR (substr tok 1 (- (size tok) 2)) 0 "" 0)))
 
 (def jappend (out tok) (returns string) (requires true) (ensures true)
-  (if (= (len out) 0) (jescQ tok) (+ out (+ "," (jescQ tok)))))
+  (if (= (size out) 0) (jescQ tok) (+ out (+ "," (jescQ tok)))))
 
 (def tokenize (src i acc) (returns string) (requires true) (ensures true)
-  (if (< i (len src))
+  (if (< i (size src))
     (let c (charCodeAt src i)
       (if (= c 59)
         (tokSkipNl src (+ i 1) acc)
@@ -103,13 +103,13 @@
             (if (= c 41) (tokenize src (+ i 1) (jappend acc ")"))
               (if (= c 34) (tokString src (+ i 1) acc (at src i) 0)
                 (tokAtom src i acc "")))))))
-    (if (= (len acc) 0) "[]" (+ "[" (+ acc "]")))))
+    (if (= (size acc) 0) "[]" (+ "[" (+ acc "]")))))
 
 (def tokSkipNl (src i acc) (returns string) (requires true) (ensures true)
-  (if (< i (len src)) (if (= (charCodeAt src i) 10) (tokenize src (+ i 1) acc) (tokSkipNl src (+ i 1) acc)) (tokenize src i acc)))
+  (if (< i (size src)) (if (= (charCodeAt src i) 10) (tokenize src (+ i 1) acc) (tokSkipNl src (+ i 1) acc)) (tokenize src i acc)))
 
 (def tokString (src i acc cur esc) (returns string) (requires true) (ensures true)
-  (if (< i (len src))
+  (if (< i (size src))
     (let c (charCodeAt src i)
       (if (= esc 1)
         (tokString src (+ i 1) acc (+ cur (at src i)) 0)
@@ -121,7 +121,7 @@
     (tokenize src i acc)))
 
 (def tokAtom (src i acc cur) (returns string) (requires true) (ensures true)
-  (if (< i (len src))
+  (if (< i (size src))
     (let c (charCodeAt src i)
       (if (or (isWS c) (or (= c 40) (or (= c 41) (or (= c 34) (= c 59)))))
         (tokenize src i (jappend acc cur))
@@ -135,7 +135,7 @@
   (isNumTokR t 0))
 
 (def isNumTokR (t i) (returns bool) (requires true) (ensures true)
-  (if (< i (len t)) (if (isDigit (charCodeAt t i)) (isNumTokR t (+ i 1)) false) true))
+  (if (< i (size t)) (if (isDigit (charCodeAt t i)) (isNumTokR t (+ i 1)) false) true))
 
 (def atomNode (t0) (returns string) (requires true) (ensures true)
   (let t (jstrFull t0)
@@ -167,7 +167,9 @@
         (readBinop toks pos head)
         (if (= head "if") (readIf toks pos)
           (if (= head "let") (readLet toks pos)
-            (readApp toks pos)))))))
+            (if (= head "list") (readList toks pos)
+              (if (= head "map") (readMap toks pos)
+                (readApp toks pos)))))))))
 
 (def readBinop (toks pos h) (returns string) (requires true) (ensures true)
   (if (= h "not")
@@ -198,16 +200,15 @@
 (def readBegin (toks pos acc) (returns string) (requires true) (ensures true)
   (let t (if (< pos (jlen toks)) (jelem toks pos) "\")\"")
     (if (= t "\")\"")
-      (pair2 (str (+ pos 1)) (if (= (len acc) 0) "[]" (+ "[" (+ acc "]"))))
+      (pair2 (str (+ pos 1)) (if (= (size acc) 0) "[]" (+ "[" (+ acc "]"))))
       (let e (readExpr toks pos)
         (readBegin toks (readPos e)
-          (if (= (len acc) 0) (readNode e) (+ acc (+ "," (readNode e)))))))))
+          (if (= (size acc) 0) (readNode e) (+ acc (+ "," (readNode e)))))))))
 
 (def readApp (toks pos) (returns string) (requires true) (ensures true)
   (let h (jstrFull (jelem toks (+ pos 1)))
     (let args (readBegin toks (+ pos 2) "")
-      (let e (readRest toks (readPos args))
-        (pair2 (str (readPos e) ) (+ "[\"app\"," (+ (jescQ h) (+ "," (+ (readNode args) "]")))))))))
+      (pair2 (str (readPos args)) (+ "[\"app\"," (+ (jescQ h) (+ "," (+ (readNode args) "]"))))))))
 
 (def readRest (toks pos) (returns string) (requires true) (ensures true)
   (if (= (jelem toks pos) "\")\"") (pair2 (str (+ pos 1)) "null") (pair2 (str pos) "null")))
@@ -219,10 +220,10 @@
   (jelem p 1))
 
 (def strToInt (s i acc) (requires true) (ensures true)
-  (if (< i (len s)) (strToInt s (+ i 1) (+ (- (charCodeAt s i) 48) (* 10 acc))) acc))
+  (if (< i (size s)) (strToInt s (+ i 1) (+ (- (charCodeAt s i) 48) (* 10 acc))) acc))
 
 (def strToIntW (s) (requires true) (ensures true)
-  (if (startsWith s "-") (- 0 (strToInt (substr s 1 (- (len s) 1)) 0 0)) (strToInt s 0 0)))
+  (if (startsWith s "-") (- 0 (strToInt (substr s 1 (- (size s) 1)) 0 0)) (strToInt s 0 0)))
 
 (def readDef (toks pos) (returns string) (requires true) (ensures true)
   (let name (jstrFull (jelem toks pos))
@@ -256,27 +257,19 @@
                   (+ e (+ (jescQ returns) "]"))))))))
       (let e (readExpr toks pos)
         (readClausesBody toks (readPos e) name params req ens
-          (if (= (len body) 0) (+ "[" (+ (readNode e) "]")) (+ body (+ "," (readNode e)))) returns)))))
+          (if (= (size body) 0) (+ "[" (+ (readNode e) "]")) (+ body (+ "," (readNode e)))) returns)))))
 
 (def parseModule (toks pos acc) (returns string) (requires true) (ensures true)
   (if (< pos (jlen toks))
     (let f (readExpr toks pos)
       (parseModule toks (readPos f)
-        (if (= (len acc) 0) (+ "[" (+ (readNode f) "")) (+ acc (+ "," (readNode f))))))
+        (if (= (size acc) 0) (+ "[" (+ (readNode f) "")) (+ acc (+ "," (readNode f))))))
     (+ acc "]")))
-
-(def renderE (x) (returns string) (requires true) (ensures true)
-  (if (= x "null") "null"
-    (let k (jkind x)
-      (if (= k "num") (jstrFull (jelem x 1)) (if (= k "bool") (jstrFull (jelem x 1)) (if (= k "str") (jescQ (jstrFull (jelem x 1))) (if (= k "var") (jstrFull (jelem x 1)) (if (= k "binop") (let op (jstrFull (jelem x 1))
-          (if (= op "not")
-            (+ "(not " (+ (renderE (jelem x 2)) ")"))
-            (+ "(" (+ op (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) ")")))))))) (if (= k "if") (+ "(if " (+ (renderE (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) ")")))))) (if (= k "let") (+ "(let " (+ (jstrFull (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderList (jelem x 3) 0 "") ")")))))) (if (= k "begin") (+ "(begin" (+ (renderList (jelem x 1) 0 "") ")")) (+ "(" (+ (jstrFull (jelem x 1)) (+ " " (+ (renderList (jelem x 2) 0 "") ")")))))))))))))))
 
 (def renderList (arr i acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen arr))
     (renderList arr (+ i 1)
-      (if (= (len acc) 0) (+ " " (+ (renderE (jelem arr i)) "")) (+ acc (+ " " (renderE (jelem arr i))))))
+      (if (= (size acc) 0) (+ " " (+ (renderE (jelem arr i)) "")) (+ acc (+ " " (renderE (jelem arr i))))))
     acc))
 
 (def renderParams (arr) (returns string) (requires true) (ensures true)
@@ -295,8 +288,301 @@
 (def printMod (mod i) (requires true) (ensures true)
   (if (< i (jlen mod)) (let x (print (renderF (jelem mod i))) (printMod mod (+ i 1))) 0))
 
-(def doUsage () (requires true) (ensures true)
-  (let z (printErr "usage: verit <check|ast|show|run|build> <file> [-o out]") 2))
+(def cnameS (s) (returns string) (requires true) (ensures true)
+  (replace s "-" "_"))
+(def envGet (env name) (returns string) (requires true) (ensures true)
+  (let t (mapGet env name)
+    (if (= t "null") "any" (jstr t))))
+(def envSet (env name t) (returns string) (requires true) (ensures true)
+  (mapPut env name (jescQ t)))
+(def isRet (fn) (returns string) (requires true) (ensures true)
+  (if (= fn "readLine") "string"
+  (if (= fn "readFile") "string"
+  (if (= fn "at") "string"
+  (if (= fn "str") "string"
+  (if (= fn "substr") "string"
+  (if (= fn "split") "string"
+  (if (= fn "join") "string"
+  (if (= fn "fromCharCode") "string"
+  (if (= fn "arg") "string"
+  (if (= fn "replace") "string"
+  (if (= fn "mapGet") "string"
+  (if (= fn "jstr") "string"
+  (if (= fn "startsWith") "bool"
+  (if (= fn "indexOf") "int"
+  (if (= fn "charCodeAt") "int"
+  (if (= fn "jnum") "int"
+  (if (= fn "exec") "int"
+  (if (= fn "argCount") "int"
+  (if (= fn "print") "int"
+  (if (= fn "writeFile") "int"
+  (if (= fn "printErr") "int"
+  (if (= fn "len") "int" "int")))))))))))))))))))))))
+(def fenvBuildR (mod i acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen mod))
+    (let f (jelem mod i)
+      (fenvBuildR mod (+ i 1)
+        (mapPut acc (jstr (jelem f 1)) (jescQ (jstr (jelem f 6))))))
+    acc))
+(def fenvBuild (mod) (returns string) (requires true) (ensures true)
+  (fenvBuildR mod 0 (map)))
+(def typeofB (arr i env fenv) (returns string) (requires true) (ensures true)
+  (if (< i (jlen arr))
+    (if (= i (- (jlen arr) 1))
+      (typeofE (jelem arr i) env fenv)
+      (let z (typeofE (jelem arr i) env fenv)
+        (typeofB arr (+ i 1) env fenv)))
+    "int"))
+(def typeofE (x env fenv) (returns string) (requires true) (ensures true)
+  (let k (jkind x)
+    (if (= k "num") "int"
+    (if (= k "bool") "bool"
+    (if (= k "str") "string"
+    (if (= k "list") "list"
+    (if (= k "map") "map"
+    (if (= k "var") (envGet env (jstr (jelem x 1)))
+    (if (= k "binop")
+      (let op (jstr (jelem x 1))
+        (if (= op "not") "bool"
+        (if (= op "+")
+          (if (or (= (typeofE (jelem x 2) env fenv) "string") (= (typeofE (jelem x 3) env fenv) "string"))
+            "string" "int")
+          (if (or (= op "-") (or (= op "*") (= op "%"))) "int" "bool"))))
+    (if (= k "if") (typeofE (jelem x 2) env fenv)
+    (if (= k "let")
+      (let vt (typeofE (jelem x 2) env fenv)
+        (typeofB (jelem x 3) 0 (envSet env (jstr (jelem x 1)) vt) fenv))
+    (if (= k "begin") (typeofB (jelem x 1) 0 env fenv)
+    (if (= k "app")
+      (let fn (jstr (jelem x 1))
+        (if (= (mapGet fenv fn) "null") (isRet fn) (jstr (mapGet fenv fn))))
+    "any")))))))))))))
+(def paramAny (params i acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen params))
+    (paramAny params (+ i 1) (listPush acc (jescQ "any")))
+    acc))
+(def typesInitR (mod i acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen mod))
+    (let f (jelem mod i)
+      (typesInitR mod (+ i 1)
+        (mapPut acc (jstr (jelem f 1)) (paramAny (jelem f 2) 0 (list)))))
+    acc))
+(def typesInit (mod) (returns string) (requires true) (ensures true)
+  (typesInitR mod 0 (map)))
+(def zipR (fname params types i env) (returns string) (requires true) (ensures true)
+  (if (< i (jlen params))
+    (let t (jstr (jelem (mapGet types fname) i))
+    (let tt t
+      (zipR fname params types (+ i 1)
+        (envSet env (jstr (jelem (jelem params i) 1)) tt))))
+    env))
+(def zipEnv (fname params types) (returns string) (requires true) (ensures true)
+  (zipR fname params types 0 (map)))
+(def scanArg (fn args i env fenv types) (returns string) (requires true) (ensures true)
+  (if (< i (jlen args))
+    (let e (jelem args i)
+    (let t2 (scanApps e env fenv types)
+    (let t (typeofE e env fenv)
+    (let cur (if (< i (jlen (mapGet types fn)))
+                (jstr (jelem (mapGet types fn) i)) "any")
+    (let t3 (if (and (= cur "any") (!= t "any"))
+                (mapPut types fn (listSet (mapGet types fn) i (jescQ t)))
+                t2)
+      (scanArg fn args (+ i 1) env fenv t3))))))
+    types))
+(def scanList (arr i env fenv types) (returns string) (requires true) (ensures true)
+  (if (< i (jlen arr))
+    (scanList arr (+ i 1) env fenv (scanApps (jelem arr i) env fenv types))
+    types))
+(def scanBinop (x env fenv types) (returns string) (requires true) (ensures true)
+  (let t1 (scanApps (jelem x 2) env fenv types)
+    (if (= (jstr (jelem x 1)) "not") t1
+      (scanApps (jelem x 3) env fenv t1))))
+(def scanIf (x env fenv types) (returns string) (requires true) (ensures true)
+  (let t1 (scanApps (jelem x 1) env fenv types)
+  (let t2 (scanApps (jelem x 2) env fenv t1)
+    (scanApps (jelem x 3) env fenv t2))))
+(def scanLet (x env fenv types) (returns string) (requires true) (ensures true)
+  (let t1 (scanApps (jelem x 2) env fenv types)
+  (let vt (typeofE (jelem x 2) env fenv)
+    (scanList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) vt) fenv t1))))
+(def scanApp (x env fenv types) (returns string) (requires true) (ensures true)
+  (let fn (jstr (jelem x 1))
+    (if (!= (mapGet fenv fn) "null")
+      (scanArg fn (jelem x 2) 0 env fenv types)
+      (scanList (jelem x 2) 0 env fenv types))))
+(def scanApps (x env fenv types) (returns string) (requires true) (ensures true)
+  (let k (jkind x)
+    (if (= k "binop") (scanBinop x env fenv types)
+    (if (= k "if") (scanIf x env fenv types)
+    (if (= k "let") (scanLet x env fenv types)
+    (if (= k "begin") (scanList (jelem x 1) 0 env fenv types)
+    (if (= k "list") (scanList (jelem x 1) 0 env fenv types)
+    (if (= k "map") (scanList (jelem x 1) 0 env fenv types)
+    (if (= k "app") (scanApp x env fenv types)
+    types)))))))))
+(def inferBody (body i env fenv types) (returns string) (requires true) (ensures true)
+  (if (< i (jlen body))
+    (inferBody body (+ i 1) env fenv (scanApps (jelem body i) env fenv types))
+    types))
+(def inferFn (mod i fenv types) (returns string) (requires true) (ensures true)
+  (if (< i (jlen mod))
+    (let f (jelem mod i)
+    (let env (zipEnv (jstr (jelem f 1)) (jelem f 2) types)
+      (inferFn mod (+ i 1) fenv
+        (inferBody (jelem f 5) 0 env fenv types))))
+    types))
+(def inferR (mod fenv types n) (returns string) (requires true) (ensures true)
+  (if (< 0 n)
+    (inferR mod fenv (inferFn mod 0 fenv types) (- n 1))
+    types))
+(def infer (mod) (returns string) (requires true) (ensures true)
+  (inferR mod (fenvBuild mod) (typesInit mod) 8))
+(def ctypeOf (t) (returns string) (requires true) (ensures true)
+  (if (or (= t "string") (or (= t "list") (= t "map"))) "char *" "long"))
+(def cgenPieces (items i env fenv acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen items))
+    (let e (jelem items i)
+    (let ce (cgenE e env fenv)
+    (let t (typeofE e env fenv)
+    (let p (if (= t "string") (+ "(verit_jquote(" (+ ce "))"))
+             (if (= t "bool") (+ "(" (+ ce " ? \"1\" : \"0\")"))
+             (if (or (= t "list") (= t "map")) ce
+               (+ "(verit_str(" (+ ce "))")))))
+      (cgenPieces items (+ i 1) env fenv (listPush acc (jescQ p)))))))
+    acc))
+(def cgenJoinR (pieces i sep acc) (returns string) (requires true) (ensures true) (if (< i (len pieces)) (let p (jstr (at pieces i)) (cgenJoinR pieces (+ i 1) sep (if (= i 0) p (+ (+ (+ (+ (+ (+ "(verit_concat(verit_concat(" acc) ", ") sep) "), ") p) "))")))) acc))
 
-(def main () (requires true) (ensures true)
-  (if (< (argCount) 2) (doUsage) (let cmd (arg 0) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (parseModule toks 0 "") (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "tok") (print toks) (doUsage)))))))))))
+(def cgenJoin (pieces sep) (returns string) (requires true) (ensures true)
+  (cgenJoinR pieces 0 sep ""))
+(def cgenArr (items env fenv) (returns string) (requires true) (ensures true) (let ps (cgenPieces items 0 env fenv (list)) (if (= (jlen items) 0) "\"[]\"" (+ (+ "(verit_concat(\"[\", verit_concat(" (cgenJoin ps "\",\"")) ", \"]\")))"))))
+
+(def cgenMapR (items i env fenv acc) (returns string) (requires true) (ensures true) (if (< i (jlen items)) (let kc (cgenE (jelem items i) env fenv) (let v (jelem items (+ i 1)) (let vc (cgenE v env fenv) (let t (typeofE v env fenv) (let vp (if (= t "string") (+ (+ "(verit_jquote(" vc) "))") (if (= t "bool") (+ (+ "(" vc) " ? \"1\" : \"0\")") (if (or (= t "list") (= t "map")) vc (+ (+ "(verit_str(" vc) "))")))) (let p3 (+ (+ (+ (+ "(verit_concat(verit_concat(verit_jquote(" kc) "), \":\"), ") vp) "))") (cgenMapR items (+ i 2) env fenv (listPush acc (jescQ p3))))))))) acc))
+
+(def cgenMap (items env fenv) (returns string) (requires true) (ensures true) (let ps (cgenMapR items 0 env fenv (list)) (if (= (jlen items) 0) "\"{}\"" (+ (+ "(verit_concat(\"{\", verit_concat(" (cgenJoin ps "\",\"")) ", \"}\")))"))))
+
+(def cgenArgs (args i env fenv acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen args))
+    (cgenArgs args (+ i 1) env fenv
+      (listPush acc (jescQ (cgenE (jelem args i) env fenv))))
+    acc))
+(def cgenBeginR (arr i env fenv) (returns string) (requires true) (ensures true)
+  (if (< i (jlen arr))
+    (if (= i (- (jlen arr) 1))
+      (cgenE (jelem arr i) env fenv)
+      (+ "(void)(" (+ (cgenE (jelem arr i) env fenv) (+ "); " (cgenBeginR arr (+ i 1) env fenv)))))
+    "0"))
+
+(def cgenIf (x env fenv) (returns string) (requires true) (ensures true)
+  (+ "(" (+ (cgenE (jelem x 1) env fenv) (+ " ? " (+ (cgenE (jelem x 2) env fenv) (+ " : " (+ (cgenE (jelem x 3) env fenv) ")")))))))
+
+
+(def cgenLet (x env fenv) (returns string) (requires true) (ensures true)
+  (let vt (typeofE (jelem x 2) env fenv)
+  (let ct (ctypeOf vt)
+  (let nm (cnameS (jstr (jelem x 1)))
+  (let vc (cgenE (jelem x 2) env fenv)
+  (let bc (cgenBeginR (jelem x 3) 0 (envSet env (jstr (jelem x 1)) vt) fenv)
+    (+ "({ " (+ ct (+ " " (+ nm (+ " = " (+ vc (+ "; " (+ bc "; })"))))))))))))))
+
+(def cgenBinop (x env fenv) (returns string) (requires true) (ensures true) (let op (jstr (jelem x 1)) (let l (cgenE (jelem x 2) env fenv) (if (= op "not") (+ (+ "(!" l) "))") (let r (cgenE (jelem x 3) env fenv) (let lt (typeofE (jelem x 2) env fenv) (let rt (typeofE (jelem x 3) env fenv) (let eq (if (or (or (or (or (or (= lt "string") (= lt "list")) (= lt "map")) (= rt "string")) (= rt "list")) (= rt "map")) (+ (+ (+ (+ "(strcmp(" l) ", ") r) ") == 0)") (+ (+ (+ (+ "(" l) " == ") r) ")")) (if (= op "and") (+ (+ (+ (+ "(" l) " && ") r) ")") (if (= op "or") (+ (+ (+ (+ "(" l) " || ") r) ")") (if (= op "=") eq (if (= op "!=") (+ (+ "(!" eq) ")") (if (= op "+") (if (or (= lt "string") (= rt "string")) (+ (+ (+ (+ "(verit_concat(" l) ", ") r) "))") (+ (+ (+ (+ "(" l) " + ") r) ")")) (+ (+ (+ (+ (+ (+ "(" l) " ") op) " ") r) ")"))))))))))))))
+
+(def cgenApp (x env fenv) (returns string) (requires true) (ensures true) (let fn (jstr (jelem x 1)) (let csl (cgenArgs (jelem x 2) 0 env fenv (list)) (if (= fn "print") (if (< 0 (len csl)) (+ (+ "(printf(\"%s\\n\", " (jstr (at csl 0))) "), 0L)") "\"\"") (if (= fn "readLine") "({ char *b = malloc(65536); if (!fgets(b, 65536, stdin)) b[0] = 0; else { char *nl = strchr(b, (char)10); if (nl) *nl = 0; } b; })" (if (= fn "readFile") (if (< 0 (len csl)) (+ (+ "({ FILE *f = fopen(" (jstr (at csl 0))) ", \"r\"); if (!f) verit_fail(\"IO_ERROR\", \"cannot open file\", \"\"); static char b[1 << 22]; size_t n = fread(b, 1, sizeof(b) - 1, f); b[n] = 0; fclose(f); b; })") "\"\"") (if (= fn "writeFile") (if (< 1 (len csl)) (+ (+ (+ (+ "({ FILE *f = fopen(" (jstr (at csl 0))) ", \"w\"); if (!f) verit_fail(\"IO_ERROR\", \"cannot write file\", \"\"); fputs(") (jstr (at csl 1))) "); fclose(f); 0L; }})") "\"\"") (if (= fn "len") (if (< 0 (len csl)) (+ (+ "verit_len(" (jstr (at csl 0))) ")") "\"\"") (if (= fn "at") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_at(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "str") (if (< 0 (len csl)) (+ (+ "verit_str(" (jstr (at csl 0))) ")") "\"\"") (if (= fn "substr") (if (< 2 (len csl)) (+ (+ (+ (+ (+ (+ "verit_substr(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ", ") (jstr (at csl 2))) ")") "\"\"") (if (= fn "indexOf") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_indexOf(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "startsWith") (if (< 1 (len csl)) (+ (+ (+ (+ (+ (+ "(strncmp(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ", strlen(") (jstr (at csl 1))) "))) == 0)") "\"\"") (if (= fn "split") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_split(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "join") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_join(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "charCodeAt") (if (< 1 (len csl)) (+ (+ (+ (+ "((long)(unsigned char)" (jstr (at csl 0))) "[") (jstr (at csl 1))) "])") "\"\"") (if (= fn "fromCharCode") (if (< 0 (len csl)) (+ (+ "verit_fromCharCode(" (jstr (at csl 0))) ")") "\"\"") (if (= fn "exec") (if (< 0 (len csl)) (+ (+ "((long)system(" (jstr (at csl 0))) "))") "\"\"") (if (= fn "printErr") (if (< 0 (len csl)) (+ (+ "(fprintf(stderr, \"%s\\n\", " (jstr (at csl 0))) "), 0L)") "\"\"") (if (= fn "replace") (if (< 2 (len csl)) (+ (+ (+ (+ (+ (+ "verit_replace(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ", ") (jstr (at csl 2))) ")") "\"\"") (if (= fn "argCount") "((long)(verit_argc_g - 1))" (if (= fn "arg") (if (< 0 (len csl)) (+ (+ "verit_argv_g[" (jstr (at csl 0))) " + 1]") "\"\"") (if (= fn "mapGet") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_jfield(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "jstr") (if (< 0 (len csl)) (+ (+ "verit_jstr(" (jstr (at csl 0))) ")") "\"\"") (if (= fn "jnum") (if (< 0 (len csl)) (+ (+ "atol(" (jstr (at csl 0))) ")") "\"\"") (if (= fn "listPush") (if (< 1 (len csl)) (+ (+ (+ (+ "verit_listPush(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ")") "\"\"") (if (= fn "listSet") (if (< 2 (len csl)) (+ (+ (+ (+ (+ (+ "verit_listSet(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ", ") (jstr (at csl 2))) ")") "\"\"") (if (= fn "mapPut") (if (< 2 (len csl)) (+ (+ (+ (+ (+ (+ "verit_mapPut(" (jstr (at csl 0))) ", ") (jstr (at csl 1))) ", ") (jstr (at csl 2))) ")") "\"\"") (+ (+ (+ (+ "verit_" (cnameS fn)) "(") (cgenJoin csl ", ")) ")")))))))))))))))))))))))))))))
+
+
+(def cgenE (x env fenv) (returns string) (requires true) (ensures true)
+  (let k (jkind x)
+    (if (= k "num") (jstr (jelem x 1))
+    (if (= k "bool") (if (= (jstr (jelem x 1)) "true") "1" "0")
+    (if (= k "str") (jelem x 1)
+    (if (= k "var") (cnameS (jstr (jelem x 1)))
+    (if (= k "list") (cgenArr (jelem x 1) env fenv)
+    (if (= k "map") (cgenMap (jelem x 1) env fenv)
+    (if (= k "binop") (cgenBinop x env fenv)
+    (if (= k "if") (cgenIf x env fenv)
+    (if (= k "let") (cgenLet x env fenv)
+    (if (= k "begin") (+ "({ " (+ (cgenBeginR (jelem x 1) 0 env fenv) "; }"))
+    (if (= k "app") (cgenApp x env fenv)
+      "")))))))))))))
+
+
+
+
+
+(def cgenParams (params ptl i acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen params))
+    (let ct (ctypeOf (jstr (jelem ptl i)))
+    (let nm (cnameS (jstr (jelem (jelem params i) 1)))
+    (let p (+ ct (+ " " nm))
+      (cgenParams params ptl (+ i 1)
+        (if (= i 0) p (+ acc (+ ", " p)))))))
+    (if (= (jlen params) 0) "void" acc)))
+
+
+
+(def cgenCondsR (arr i env fenv acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen arr))
+    (let c (cgenE (jelem arr i) env fenv)
+    (let p (+ "(" (+ c ")"))
+      (cgenCondsR arr (+ i 1) env fenv
+        (if (= i 0) p (+ acc (+ " && " p))))))
+    acc))
+
+(def cgenConds (arr env fenv) (returns string) (requires true) (ensures true)
+  (if (= (jlen arr) 0) "1"
+    (cgenCondsR arr 0 env fenv "")))
+
+(def cgenStmtsR (arr i env fenv retc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen arr))
+    (if (= i (- (jlen arr) 1))
+      (+ retc (+ " ret = " (+ (cgenE (jelem arr i) env fenv) ";")))
+      (+ "(void)(" (+ (cgenE (jelem arr i) env fenv) (+ "); " (cgenStmtsR arr (+ i 1) env fenv retc)))))
+    (+ retc " ret = 0;")))
+
+
+(def failc (code msg) (returns string) (requires true) (ensures true) (let q (fromCharCode 34) (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ ") verit_fail(" q) code) q) ", ") q) msg) q) ", ") q) q) ");\n  ")))
+
+(def cgenF (f types fenv) (returns string) (requires true) (ensures true)
+  (let name (jstr (jelem f 1))
+  (let params (jelem f 2)
+  (let ret (jstr (jelem f 6))
+  (let rt (if (= ret "any") "int" ret)
+  (let retc (ctypeOf rt)
+  (let ptl (mapGet types name)
+  (let env0 (zipEnv name params types)
+  (let pd (cgenParams params ptl 0 "")
+  (let req (cgenConds (jelem f 3) env0 fenv)
+  (let ens (cgenConds (jelem f 4) (envSet env0 "ret" rt) fenv)
+  (let body (cgenStmtsR (jelem f 5) 0 env0 fenv retc)
+  (let h1 (+ "static " (+ retc (+ " verit_" (+ (cnameS name) (+ "(" pd)))))
+  (let h2 (+ h1 (+ ") {\n  if (!" (+ req (failc "REQUIRES_FAIL" "requires violated"))))
+  (let h3 (+ h2 (+ body (+ "\n  if (!" (+ ens (failc "ENSURES_FAIL" "ensures violated")))))
+    (+ h3 "\n  return ret;\n}\n"))))))))))))))))
+
+(def cgenProtosR (mod i types acc) (returns string) (requires true) (ensures true) (if (< i (jlen mod)) (let f (jelem mod i) (let name (jstr (jelem f 1)) (let ret (jstr (jelem f 6)) (let rt (if (= ret "any") "int" ret) (let retc (ctypeOf rt) (let pd (cgenParams (jelem f 2) (mapGet types name) 0 "") (let p (+ (+ (+ (+ (+ (+ "static " retc) " verit_") (cnameS name)) "(") pd) ");\n") (cgenProtosR mod (+ i 1) types (+ acc p))))))))) acc))
+
+(def cgenFnsR (mod i types fenv acc) (returns string) (requires true) (ensures true) (if (< i (jlen mod)) (cgenFnsR mod (+ i 1) types fenv (+ acc (+ (cgenF (jelem mod i) types fenv) "\n"))) acc))
+
+(def hasMainR (mod i) (returns int) (requires true) (ensures true) (if (< i (jlen mod)) (if (= (jstr (jelem (jelem mod i) 1)) "main") 1 (hasMainR mod (+ i 1))) 0))
+
+(def cgenModule (mod) (returns string) (requires true) (ensures true) (let fenv (fenvBuild mod) (let types (infer mod) (let protos (cgenProtosR mod 0 types "") (let fns (cgenFnsR mod 0 types fenv "") (let mainw (if (= (hasMainR mod 0) 1) "int main(int argc, char **argv) {\n  verit_argc_g = argc;\n  verit_argv_g = argv;\n  verit_main();\n  return 0;\n}\n" "") (+ (+ (+ (+ (+ (+ (cheader) "\n") protos) "\n") fns) "\n") mainw)))))))
+
+(def cheader () (returns string) (requires true) (ensures true) "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic void verit_fail(const char *code, const char *msg, const char *node) {\n    fprintf(stderr, \"{\\\"code\\\":\\\"%s\\\",\\\"message\\\":\\\"%s\\\",\\\"node\\\":\\\"%s\\\"}\\n\", code, msg, node ? node : \"\");\n    exit(1);\n}\nstatic char *verit_concat(const char *a, const char *b) {\n    char *r = malloc(strlen(a) + strlen(b) + 1);\n    strcpy(r, a);\n    strcat(r, b);\n    return r;\n}\nstatic char *verit_str(long n) {\n    char *b = malloc(32);\n    snprintf(b, 32, \"%ld\", n);\n    return b;\n}\nstatic int verit_argc_g;\nstatic char **verit_argv_g;\nstatic char *verit_substr(const char *s, long i, long n) {\n    char *b = malloc(n + 1);\n    memcpy(b, s + i, n);\n    b[n] = 0;\n    return b;\n}\nstatic long verit_indexOf(const char *s, const char *sub) {\n    const char *p = strstr(s, sub);\n    return p ? (long)(p - s) : -1;\n}\nstatic char *verit_escape(const char *s) {\n    size_t n = strlen(s), cap = n * 6 + 1;\n    char *b = malloc(cap);\n    size_t o = 0;\n    for (size_t i = 0; i < n; i++) {\n        unsigned char c = (unsigned char)s[i];\n        if (c == 34 || c == 92) { b[o++] = 92; b[o++] = (char)c; }\n        else if (c == 10) { b[o++] = 92; b[o++] = 'n'; }\n        else if (c == 9) { b[o++] = 92; b[o++] = 't'; }\n        else b[o++] = (char)c;\n    }\n    b[o] = 0;\n    return b;\n}\nstatic char *verit_split(const char *s, const char *sep) {\n    size_t sl = strlen(sep), cap = strlen(s) * 6 + 16;\n    char *out = malloc(cap);\n    size_t o = 0;\n    out[o++] = '[';\n    const char *p = s, *q;\n    int first = 1;\n    while ((q = strstr(p, sep)) != NULL) {\n        char *seg = malloc(q - p + 1);\n        memcpy(seg, p, q - p);\n        seg[q - p] = 0;\n        char *e = verit_escape(seg);\n        if (!first) out[o++] = ',';\n        first = 0;\n        out[o++] = '\"';\n        strcpy(out + o, e);\n        o += strlen(e);\n        out[o++] = '\"';\n        free(seg);\n        free(e);\n        p = q + sl;\n    }\n    char *e = verit_escape(p);\n    if (!first) out[o++] = ',';\n    out[o++] = '\"';\n    strcpy(out + o, e);\n    o += strlen(e);\n    out[o++] = '\"';\n    free(e);\n    out[o++] = ']';\n    out[o] = 0;\n    return out;\n}\nstatic char *verit_join(const char *arr, const char *sep) {\n    size_t cap = strlen(arr) + strlen(sep) * 16 + 16;\n    char *out = malloc(cap);\n    size_t o = 0;\n    const char *p = arr + 1;\n    int first = 1;\n    while (*p && *p != ']') {\n        if (*p == ',') { p++; continue; }\n        if (*p == '\"') {\n            p++;\n            if (!first) { strcpy(out + o, sep); o += strlen(sep); }\n            first = 0;\n            while (*p && *p != '\"') {\n                if (*p == 92 && p[1]) {\n                    p++;\n                    if (*p == 'n') out[o++] = 10;\n                    else if (*p == 't') out[o++] = 9;\n                    else out[o++] = *p;\n                    p++;\n                } else {\n                    out[o++] = *p++;\n                }\n            }\n            if (*p == '\"') p++;\n        } else {\n            while (*p && *p != ',' && *p != ']') p++;\n        }\n    }\n    out[o] = 0;\n    return out;\n}\nstatic char *verit_replace(const char *s, const char *from, const char *to) {\n    size_t fl = strlen(from), tl = strlen(to), cap = strlen(s) * (tl + 1) + 1;\n    char *out = malloc(cap);\n    size_t o = 0;\n    const char *p = s;\n    while (*p) {\n        if (strncmp(p, from, fl) == 0) {\n            strcpy(out + o, to);\n            o += tl;\n            p += fl;\n        } else {\n            out[o++] = *p++;\n        }\n    }\n    out[o] = 0;\n    return out;\n}\nstatic char *verit_fromCharCode(long n) {\n    char *b = malloc(2);\n    b[0] = (char)n;\n    b[1] = 0;\n    return b;\n}\n\nstatic const char *verit_jskip(const char *p) {\n    while (*p == 32 || *p == 9 || *p == 10 || *p == 13) p++;\n    return p;\n}\nstatic const char *verit_jvale(const char *p) {\n    p = verit_jskip(p);\n    if (*p == 34) {\n        p++;\n        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }\n        if (*p == 34) p++;\n        return p;\n    }\n    if (*p == 91 || *p == 123) {\n        char open = *p;\n        char close = (open == 91) ? 93 : 125;\n        int depth = 0;\n        while (*p) {\n            if (*p == 34) {\n                p++;\n                while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }\n                if (*p == 34) p++;\n                continue;\n            }\n            if (*p == open) depth++;\n            else if (*p == close) { depth--; if (depth == 0) { p++; return p; } }\n            p++;\n        }\n        return p;\n    }\n    while (*p && *p != 44 && *p != 93 && *p != 125) p++;\n    return p;\n}\nstatic long verit_ajlen(const char *arr) {\n    const char *p = verit_jskip(arr);\n    if (*p != 91) return 0;\n    p = verit_jskip(p + 1);\n    if (*p == 93) return 0;\n    long n = 1;\n    while (*p) {\n        p = verit_jvale(p);\n        p = verit_jskip(p);\n        if (*p == 44) { n++; p = verit_jskip(p + 1); }\n        else break;\n    }\n    return n;\n}\nstatic char *verit_ajelem(const char *arr, long i) {\n    const char *p = verit_jskip(arr);\n    if (*p != 91) return \"null\";\n    p = verit_jskip(p + 1);\n    long idx = 0;\n    while (*p && *p != 93) {\n        const char *e = verit_jvale(p);\n        if (idx == i) {\n            char *b = malloc(e - p + 1);\n            memcpy(b, p, e - p);\n            b[e - p] = 0;\n            return b;\n        }\n        idx++;\n        p = verit_jskip(e);\n        if (*p == 44) p = verit_jskip(p + 1);\n        else break;\n    }\n    return \"null\";\n}\nstatic long verit_len(const char *s) {\n    const char *p = verit_jskip(s);\n    if (*p == 91) return verit_ajlen(s);\n    return (long)strlen(s);\n}\nstatic char *verit_at(const char *s, long i) {\n    const char *p = verit_jskip(s);\n    if (*p == 91) return verit_ajelem(s, i);\n    char *b = malloc(2);\n    b[0] = s[i];\n    b[1] = 0;\n    return b;\n}\nstatic char *verit_jfield(const char *obj, const char *key) {\n    const char *p = verit_jskip(obj);\n    if (*p != 123) return \"null\";\n    p = verit_jskip(p + 1);\n    while (*p && *p != 125) {\n        p = verit_jskip(p);\n        if (*p != 34) return \"null\";\n        const char *ks = ++p;\n        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }\n        size_t klen = (size_t)(p - ks);\n        if (*p == 34) p++;\n        p = verit_jskip(p);\n        if (*p == 58) p++;\n        const char *v = verit_jvale(p);\n        if (klen == strlen(key) && strncmp(ks, key, klen) == 0) {\n            char *b = malloc(v - p + 1);\n            memcpy(b, p, v - p);\n            b[v - p] = 0;\n            return b;\n        }\n        p = verit_jskip(v);\n        if (*p == 44) p = verit_jskip(p + 1);\n        else break;\n    }\n    return \"null\";\n}\nstatic char *verit_jstr(const char *s) {\n    size_t n = strlen(s);\n    char *b = malloc(n + 1);\n    size_t o = 0;\n    const char *p = s;\n    if (*p == 34) p++;\n    while (*p && *p != 34) {\n        if (*p == 92 && p[1]) {\n            p++;\n            if (*p == 110) b[o++] = 10;\n            else if (*p == 116) b[o++] = 9;\n            else b[o++] = *p;\n            p++;\n        } else b[o++] = *p++;\n    }\n    b[o] = 0;\n    return b;\n}\n\nstatic char *verit_jquote(const char *s) {\n    char *e = verit_escape(s);\n    size_t n = strlen(e);\n    char *b = malloc(n + 3);\n    b[0] = 34;\n    strcpy(b + 1, e);\n    b[n + 1] = 34;\n    b[n + 2] = 0;\n    free(e);\n    return b;\n}\nstatic char *verit_listPush(const char *arr, const char *elem) {\n    size_t al = strlen(arr), el = strlen(elem);\n    int empty = (al >= 2 && arr[1] == 91 + 0 && 0);\n    const char *p = verit_jskip(arr);\n    int isempty = (p[0] == 91 && verit_jskip(p + 1)[0] == 93);\n    char *b = malloc(al + el + 4);\n    if (isempty) {\n        b[0] = 91;\n        memcpy(b + 1, elem, el);\n        b[1 + el] = 93;\n        b[2 + el] = 0;\n    } else {\n        memcpy(b, arr, al - 1);\n        b[al - 1] = 44;\n        memcpy(b + al, elem, el);\n        b[al + el] = 93;\n        b[al + el + 1] = 0;\n    }\n    return b;\n}\nstatic char *verit_listSet(const char *arr, long i, const char *elem) {\n    size_t el = strlen(elem);\n    const char *p = verit_jskip(arr);\n    if (*p != 91) return \"[]\";\n    char *out = malloc(strlen(arr) + el + 4);\n    size_t o = 0;\n    out[o++] = 91;\n    p = verit_jskip(p + 1);\n    long idx = 0;\n    int first = 1;\n    while (*p && *p != 93) {\n        const char *e = verit_jvale(p);\n        if (!first) out[o++] = 44;\n        first = 0;\n        if (idx == i) {\n            memcpy(out + o, elem, el);\n            o += el;\n        } else {\n            memcpy(out + o, p, e - p);\n            o += (size_t)(e - p);\n        }\n        idx++;\n        p = verit_jskip(e);\n        if (*p == 44) p = verit_jskip(p + 1);\n        else break;\n    }\n    out[o++] = 93;\n    out[o] = 0;\n    return out;\n}\nstatic char *verit_mapPut(const char *obj, const char *key, const char *val) {\n    size_t kl = strlen(key), vl = strlen(val);\n    char *qk = verit_jquote(key);\n    const char *p = verit_jskip(obj);\n    if (*p != 123) {\n        char *b = malloc(kl + vl + 8);\n        b[0] = 123;\n        size_t o = 1;\n        memcpy(b + o, qk, strlen(qk)); o += strlen(qk);\n        b[o++] = 58;\n        memcpy(b + o, val, vl); o += vl;\n        b[o++] = 125;\n        b[o] = 0;\n        free(qk);\n        return b;\n    }\n    char *out = malloc(strlen(obj) + kl + vl + 8);\n    size_t o = 0;\n    out[o++] = 123;\n    p = verit_jskip(p + 1);\n    int first = 1, done = 0;\n    while (*p && *p != 125) {\n        p = verit_jskip(p);\n        if (*p != 34) break;\n        const char *ks = ++p;\n        while (*p && *p != 34) { if (*p == 92 && p[1]) p++; p++; }\n        size_t klen = (size_t)(p - ks);\n        if (*p == 34) p++;\n        p = verit_jskip(p);\n        if (*p == 58) p++;\n        const char *v = verit_jvale(p);\n        int match = (klen == kl && strncmp(ks, key, klen) == 0);\n        if (!first) out[o++] = 44;\n        first = 0;\n        if (match) {\n            memcpy(out + o, qk, strlen(qk)); o += strlen(qk);\n            out[o++] = 58;\n            memcpy(out + o, val, vl); o += vl;\n            done = 1;\n        } else {\n            memcpy(out + o, ks - 1, (size_t)(v - ks) + 1);\n            o += (size_t)(v - ks) + 1;\n        }\n        p = verit_jskip(v);\n        if (*p == 44) p = verit_jskip(p + 1);\n        else break;\n    }\n    if (!done) {\n        if (!first) out[o++] = 44;\n        memcpy(out + o, qk, strlen(qk)); o += strlen(qk);\n        out[o++] = 58;\n        memcpy(out + o, val, vl); o += vl;\n    }\n    out[o++] = 125;\n    out[o] = 0;\n    free(qk);\n    return out;\n}\n")
+
+(def checkModR (mod i) (returns int) (requires true) (ensures true) (if (< i (jlen mod)) (let f (jelem mod i) (if (and (= (jkind f) "fun") (= (jlen f) 7)) (checkModR mod (+ i 1)) 1)) 0))
+
+(def doCheck (mod file) (returns int) (requires true) (ensures true) (let bad (checkModR mod 0) (if (= bad 0) (let z (print (+ "OK " file)) 0) (let z (printErr (+ "check failed: " file)) 1))))
+
+(def doBuild (mod file out) (returns int) (requires true) (ensures true) (let c (cgenModule mod) (let tmpc (+ out ".c") (let w (writeFile tmpc c) (let r (exec (+ (+ (+ "cc " tmpc) " -o ") out)) (if (= r 0) (let z (print (+ "built " out)) 0) (let z (printErr (+ "cc failed for " file)) 1)))))))
+
+(def doRun (mod file) (returns int) (requires true) (ensures true) (let b (doBuild mod file "/tmp/verit-run-bin") (if (= b 0) (exec "/tmp/verit-run-bin") 1)))
+
+(def doUsage () (returns int) (requires true) (ensures true) (let z (printErr "usage: verit <tok|ast|show|check|build|run> <file> [-o out]") 2))
+
+(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 2) (doUsage) (let cmd (arg 0) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (parseModule toks 0 "") (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "run") (doRun mod file) (doUsage))))))))))))))
+
+(def readList (toks pos) (returns string) (requires true) (ensures true) (let args (readBegin toks (+ pos 2) "") (pair2 (str (readPos args)) (+ (+ "[\"list\"," (readNode args)) "]"))))
+
+(def readMap (toks pos) (returns string) (requires true) (ensures true) (let args (readBegin toks (+ pos 2) "") (pair2 (str (readPos args)) (+ (+ "[\"map\"," (readNode args)) "]"))))
+
+(def renderE (x) (returns string) (requires true) (ensures true) (if (= x "null") "null" (let k (jkind x) (if (= k "num") (jstrFull (jelem x 1)) (if (= k "bool") (jstrFull (jelem x 1)) (if (= k "str") (jescQ (jstrFull (jelem x 1))) (if (= k "var") (jstrFull (jelem x 1)) (if (= k "list") (+ (+ "(list" (renderList (jelem x 1) 0 "")) ")") (if (= k "map") (+ (+ "(map" (renderList (jelem x 1) 0 "")) ")") (if (= k "binop") (let op (jstr (jelem x 1)) (if (= op "not") (+ (+ "(not " (renderE (jelem x 2))) ")") (+ (+ (+ (+ (+ (+ "(" op) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")"))) (if (= k "if") (+ (+ (+ (+ (+ (+ "(if " (renderE (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")") (if (= k "let") (+ (+ (+ (+ (+ (+ "(let " (jstr (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderList (jelem x 3) 0 "")) ")") (if (= k "begin") (+ (+ "(begin" (renderList (jelem x 1) 0 "")) ")") (+ (+ (+ (+ "(" (jstr (jelem x 1))) " ") (renderList (jelem x 2) 0 "")) ")"))))))))))))))

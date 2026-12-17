@@ -135,9 +135,12 @@ class Interp:
             return 0
         if name == "len":
             return len(args[0])
+        if name == "size":
+            return len(args[0])
         if name == "mapGet":
             import json as _json
-            v = args[0].get(args[1])
+            m = _json.loads(args[0]) if isinstance(args[0], str) else args[0]
+            v = m.get(args[1])
             return _json.dumps(v) if v is not None else "null"
         if name == "jstr":
             import json as _json
@@ -146,16 +149,31 @@ class Interp:
             return int(args[0])
         if name == "listPush":
             import json as _json
-            return args[0] + [_json.loads(args[1])]
+            v = _json.loads(args[1]) if isinstance(args[1], str) else args[1]
+            if isinstance(args[0], str):
+                l = _json.loads(args[0])
+                l.append(v)
+                return _json.dumps(l)
+            return args[0] + [v]
         if name == "listSet":
             import json as _json
+            v = _json.loads(args[2]) if isinstance(args[2], str) else args[2]
+            if isinstance(args[0], str):
+                l = _json.loads(args[0])
+                l[args[1]] = v
+                return _json.dumps(l)
             l = list(args[0])
-            l[args[1]] = _json.loads(args[2])
+            l[args[1]] = v
             return l
         if name == "mapPut":
             import json as _json
+            v = _json.loads(args[2]) if isinstance(args[2], str) else args[2]
+            if isinstance(args[0], str):
+                m = _json.loads(args[0])
+                m[args[1]] = v
+                return _json.dumps(m)
             m = dict(args[0])
-            m[args[1]] = _json.loads(args[2])
+            m[args[1]] = v
             return m
         if name == "at":
             import json as _json
