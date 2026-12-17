@@ -117,6 +117,8 @@ class Interp:
             return bool(self.eval_expr(x["lhs"], env)) or bool(self.eval_expr(x["rhs"], env))
         if op == "not":
             return not self.eval_expr(x["lhs"], env)
+        if op == "~":
+            return ~self.eval_expr(x["lhs"], env)
         l = self.eval_expr(x["lhs"], env)
         r = self.eval_expr(x["rhs"], env)
         is_float = isinstance(l, float) or isinstance(r, float)
@@ -151,6 +153,20 @@ class Interp:
             return l == r
         if op == "!=":
             return l != r
+        if op == "&":
+            return l & r
+        if op == "|":
+            return l | r
+        if op == "^":
+            return l ^ r
+        if op == "<<":
+            if r < 0:
+                raise RuntimeFailure(VeritError("BAD_ARG", "negative shift", node=x.get("id")))
+            return l << r
+        if op == ">>":
+            if r < 0:
+                raise RuntimeFailure(VeritError("BAD_ARG", "negative shift", node=x.get("id")))
+            return l >> r
         raise RuntimeFailure(VeritError("BAD_OP", f"unknown operator '{op}'", node=x.get("id")))
 
     def _app(self, x: dict, env: dict) -> Any:

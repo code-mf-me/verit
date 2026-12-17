@@ -9,8 +9,8 @@ import hashlib
 import json
 from typing import Any
 
-OPS = {"+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!="}
-LOGIC_OPS = {"and", "or", "not"}
+OPS = {"+", "-", "*", "/", "%", "<", "<=", ">", ">=", "=", "!=", "&", "|", "^", "<<", ">>"}
+LOGIC_OPS = {"and", "or", "not", "~"}
 EFFECTS = {"print", "readLine", "readFile", "writeFile"}
 
 

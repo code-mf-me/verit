@@ -61,6 +61,8 @@ _ARITH = {"+", "-", "*", "/", "%"}
 
 _NUMERIC = ("int", "float", "any")
 
+_BITWISE = {"&", "|", "^", "<<", ">>"}
+
 
 def _arith_type(lt: str, rt: str | None) -> str:
     if "float" in (lt, rt):
@@ -106,6 +108,8 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                 return "string"
             if op in _ARITH:
                 return _arith_type(lt, rt)
+            if op in _BITWISE or op == "~":
+                return "int"
             return "bool"
         if k == "if":
             typeof(x["cond"], env)
@@ -245,6 +249,15 @@ class Checker:
                     self._err("TYPE_MISMATCH", f"'{op}' needs numbers, got {lt}, {rt}", x.get("id"))
                     return "any"
                 return _arith_type(lt, rt)
+            if op in _BITWISE:
+                if lt not in ("int", "any") or rt not in ("int", "any"):
+                    self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
+                    return "any"
+                return "int"
+            if op == "~":
+                if lt not in ("int", "any"):
+                    self._err("TYPE_MISMATCH", f"~ needs int, got {lt}", x.get("id"))
+                return "int"
             if op in ("<", "<=", ">", ">="):
                 if "string" in (lt, rt) or "list" in (lt, rt) or "map" in (lt, rt):
                     if lt not in ("string", "any") or rt not in ("string", "any"):

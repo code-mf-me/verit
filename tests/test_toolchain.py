@@ -240,6 +240,37 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_bitwise_operators(self):
+        prog = ('(def main () (requires true) (ensures (= ret 0)) '
+                '(print (str (& 12 10))) '
+                '(print (str (| 12 10))) '
+                '(print (str (^ 12 10))) '
+                '(print (str (~ 5))) '
+                '(print (str (<< 1 4))) '
+                '(print (str (>> 255 4))) '
+                '(print (str (>> (- 0 16) 2))) '
+                '0)')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "8\n14\n6\n-6\n16\n15\n-4\n")
+        finally:
+            os.unlink(path)
+
+    def test_bitwise_rejects_floats(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write('(def main () (requires true) (ensures (= ret 0)) (& 1.5 1))')
+            path = f.name
+        try:
+            r = run_verit("check", path)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("TYPE_MISMATCH", r.stderr)
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')
