@@ -51,6 +51,8 @@ class Interp:
         k = x["kind"]
         if k == "num":
             return x["value"]
+        if k == "float":
+            return float(x["value"])
         if k == "bool":
             return x["value"]
         if k == "str":
@@ -117,6 +119,7 @@ class Interp:
             return not self.eval_expr(x["lhs"], env)
         l = self.eval_expr(x["lhs"], env)
         r = self.eval_expr(x["rhs"], env)
+        is_float = isinstance(l, float) or isinstance(r, float)
         if op == "+":
             return l + r
         if op == "-":
@@ -126,10 +129,14 @@ class Interp:
         if op == "%":
             if r == 0:
                 raise RuntimeFailure(VeritError("DIV_ZERO", "modulo by zero", node=x.get("id")))
+            if is_float:
+                raise RuntimeFailure(VeritError("BAD_ARG", "modulo needs ints", node=x.get("id")))
             return l % r
         if op == "/":
             if r == 0:
                 raise RuntimeFailure(VeritError("DIV_ZERO", "division by zero", node=x.get("id")))
+            if is_float:
+                return l / r
             q = abs(l) // abs(r)
             return -q if (l < 0) != (r < 0) else q
         if op == "<":
@@ -236,6 +243,8 @@ class Interp:
                 return _json.dumps(args[0][args[1]])
             return args[0][args[1]]
         if name == "str":
+            if isinstance(args[0], float):
+                return f"{args[0]:g}"
             return str(args[0])
         if name == "substr":
             return args[0][args[1]:args[1] + args[2]]
@@ -271,6 +280,25 @@ class Interp:
                 return int(args[0].strip())
             except ValueError:
                 raise RuntimeFailure(VeritError("BAD_ARG", f"parseInt: invalid integer '{args[0]}'", node=x.get("id")))
+        if name == "parseFloat":
+            try:
+                return float(args[0].strip())
+            except ValueError:
+                raise RuntimeFailure(VeritError("BAD_ARG", f"parseFloat: invalid number '{args[0]}'", node=x.get("id")))
+        if name == "floor":
+            import math as _math
+            return float(_math.floor(args[0]))
+        if name == "ceil":
+            import math as _math
+            return float(_math.ceil(args[0]))
+        if name == "round":
+            import math as _math
+            return float(_math.floor(args[0] + 0.5)) if args[0] >= 0 else float(-_math.floor(-args[0] + 0.5))
+        if name == "sqrt":
+            import math as _math
+            if args[0] < 0:
+                raise RuntimeFailure(VeritError("BAD_ARG", "sqrt of negative", node=x.get("id")))
+            return _math.sqrt(args[0])
         if name == "listMap":
             import json as _json
             lst = args[1]

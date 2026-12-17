@@ -48,16 +48,31 @@ _EFFECT_SIG = {
     "toLower": (["string"], "string"),
     "contains": (["string", "string"], "bool"),
     "parseInt": (["string"], "int"),
+    "parseFloat": (["string"], "float"),
+    "floor": (["float"], "float"),
+    "ceil": (["float"], "float"),
+    "round": (["float"], "float"),
+    "sqrt": (["float"], "float"),
     "listMap": (["string", "list"], "list"),
     "listFilter": (["string", "list"], "list"),
 }
 
 _ARITH = {"+", "-", "*", "/", "%"}
 
+_NUMERIC = ("int", "float", "any")
+
+
+def _arith_type(lt: str, rt: str | None) -> str:
+    if "float" in (lt, rt):
+        return "float"
+    return "int"
+
 
 def _compat(want: str, got: str) -> bool:
-    """list/map are string-compatible (JSON text at runtime)."""
+    """list/map are string-compatible (JSON text at runtime); int promotes to float."""
     if want == got or want == "any" or got == "any":
+        return True
+    if want == "float" and got == "int":
         return True
     return {want, got} <= {"string", "list", "map"}
 
@@ -75,6 +90,8 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
         k = x["kind"]
         if k == "num":
             return "int"
+        if k == "float":
+            return "float"
         if k == "bool":
             return "bool"
         if k == "str":
@@ -88,7 +105,7 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
             if op == "+" and (lt == "string" or rt == "string"):
                 return "string"
             if op in _ARITH:
-                return "int"
+                return _arith_type(lt, rt)
             return "bool"
         if k == "if":
             typeof(x["cond"], env)
@@ -126,6 +143,8 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                         elif pt[i] != at:
                             pt[i] = "string"
                 return fns[name].get("returns", "int")
+            if name == "str":
+                return "string"
             return _EFFECT_SIG.get(name, ([], "any"))[1]
         if k == "for":
             typeof(x["list"], env)
@@ -197,6 +216,8 @@ class Checker:
         k = x["kind"]
         if k == "num":
             return "int"
+        if k == "float":
+            return "float"
         if k == "bool":
             return "bool"
         if k == "str":
@@ -214,25 +235,30 @@ class Checker:
             if op in _ARITH:
                 if op == "+" and (lt == "string" or rt == "string"):
                     if lt not in ("string", "any") or rt not in ("string", "any"):
-                        self._err("TYPE_MISMATCH", f"+ needs two strings or two ints, got {lt}, {rt}", x.get("id"))
+                        self._err("TYPE_MISMATCH", f"+ needs two strings or two numbers, got {lt}, {rt}", x.get("id"))
                         return "any"
                     return "string"
-                if lt not in ("int", "any") or rt not in ("int", "any"):
-                    self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
+                if op == "%" and ("float" in (lt, rt)):
+                    self._err("TYPE_MISMATCH", f"'%' needs ints, got {lt}, {rt}", x.get("id"))
                     return "any"
-                return "int"
+                if lt not in _NUMERIC or rt not in _NUMERIC:
+                    self._err("TYPE_MISMATCH", f"'{op}' needs numbers, got {lt}, {rt}", x.get("id"))
+                    return "any"
+                return _arith_type(lt, rt)
             if op in ("<", "<=", ">", ">="):
                 if "string" in (lt, rt) or "list" in (lt, rt) or "map" in (lt, rt):
                     if lt not in ("string", "any") or rt not in ("string", "any"):
                         self._err("TYPE_MISMATCH", f"'{op}' needs two strings, got {lt}, {rt}", x.get("id"))
-                elif lt not in ("int", "any") or rt not in ("int", "any"):
-                    self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
+                elif lt not in _NUMERIC or rt not in _NUMERIC:
+                    self._err("TYPE_MISMATCH", f"'{op}' needs numbers, got {lt}, {rt}", x.get("id"))
                 return "bool"
             if op in ("=", "!="):
                 if lt in ("list", "map"):
                     lt = "string"
                 if rt in ("list", "map"):
                     rt = "string"
+                if lt in _NUMERIC and rt in _NUMERIC:
+                    return "bool"
                 if lt != rt and "any" not in (lt, rt):
                     self._err("TYPE_MISMATCH", f"'{op}' compares {lt} with {rt}", x.get("id"))
                 return "bool"
@@ -292,6 +318,12 @@ class Checker:
                         if not _compat(want, got):
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
                 return f.get("returns", "int")
+            if fname == "str":
+                if len(args) != 1:
+                    self._err("ARITY", f"str expects 1 arg, got {len(args)}", x.get("id"))
+                elif args[0] not in ("int", "float", "any"):
+                    self._err("TYPE_MISMATCH", f"str arg must be int or float, got {args[0]}", x.get("id"))
+                return "string"
             if fname in _EFFECT_SIG:
                 sig, ret = _EFFECT_SIG[fname]
                 if len(args) != len(sig):

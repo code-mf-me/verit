@@ -22,6 +22,10 @@ def num(value: int, id: str | None = None) -> dict:
     return {"kind": "num", "value": value, "id": id or _id("num", str(value))}
 
 
+def float_(text: str, id: str | None = None) -> dict:
+    return {"kind": "float", "value": text, "id": id or _id("float", text)}
+
+
 def boolean(value: bool, id: str | None = None) -> dict:
     return {"kind": "bool", "value": value, "id": id or _id("bool", str(value))}
 
