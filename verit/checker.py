@@ -125,6 +125,9 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                             pt[i] = "string"
                 return fns[name].get("returns", "int")
             return _EFFECT_SIG.get(name, ([], "any"))[1]
+        if k == "try":
+            typeof(x["body"], env)
+            return typeof(x["handler"], {**env, x["catch"]: "string"})
         return "any"
 
     for _ in range(16):
@@ -292,6 +295,17 @@ class Checker:
                 return ret
             self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))
             return "any"
+        if k == "try":
+            bt = self.type_of(x["body"])
+            saved = self.env
+            self.env = dict(self.env)
+            self.env[x["catch"]] = "string"
+            ht = self.type_of(x["handler"])
+            self.env = saved
+            if not _compat(bt, ht):
+                self._err("TYPE_MISMATCH", f"try body is {bt} but handler is {ht}", x.get("id"))
+                return "any"
+            return ht if bt == "any" else bt
         self._err("BAD_NODE", f"cannot check node kind {k!r}", x.get("id"))
         return "any"
 

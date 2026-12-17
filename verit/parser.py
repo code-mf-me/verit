@@ -7,6 +7,7 @@ Grammar:
              | (and e e) | (or e e) | (not e)
              | (if e e e)
              | (let NAME e e)
+             | (try e (catch NAME e))
              | (NAME e ...)    application; effects: print readLine readFile writeFile
 """
 from __future__ import annotations
@@ -170,6 +171,11 @@ def _build_form(head: str, args: list[dict]) -> dict:
         if len(args) < 3 or args[0]["kind"] != "var":
             raise VeritError("SYNTAX", "let expects (let NAME value body ...)")
         return ast.let(args[0]["name"], args[1], ast.begin(args[2:]))
+    if head == "try":
+        if (len(args) != 2 or args[1]["kind"] != "app" or args[1]["fn"] != "catch"
+                or len(args[1]["args"]) != 2 or args[1]["args"][0]["kind"] != "var"):
+            raise VeritError("SYNTAX", "try expects (try EXPR (catch NAME HANDLER))")
+        return ast.try_(args[0], args[1]["args"][0]["name"], args[1]["args"][1])
     return ast.app(head, args)
 
 
