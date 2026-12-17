@@ -234,6 +234,19 @@ class Interp:
             return 0
         if name == "replace":
             return args[0].replace(args[1], args[2])
+        if name == "trim":
+            return args[0].strip()
+        if name == "toUpper":
+            return args[0].upper()
+        if name == "toLower":
+            return args[0].lower()
+        if name == "contains":
+            return args[1] in args[0]
+        if name == "parseInt":
+            try:
+                return int(args[0].strip())
+            except ValueError:
+                raise RuntimeFailure(VeritError("BAD_ARG", f"parseInt: invalid integer '{args[0]}'", node=x.get("id")))
         if name == "argCount":
             return len(self.argv)
         if name == "arg":

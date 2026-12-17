@@ -43,6 +43,11 @@ _EFFECT_SIG = {
     "max": (["int", "int"], "int"),
     "gcd": (["int", "int"], "int"),
     "pow": (["int", "int"], "int"),
+    "trim": (["string"], "string"),
+    "toUpper": (["string"], "string"),
+    "toLower": (["string"], "string"),
+    "contains": (["string", "string"], "bool"),
+    "parseInt": (["string"], "int"),
 }
 
 _ARITH = {"+", "-", "*", "/", "%"}
