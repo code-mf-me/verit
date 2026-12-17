@@ -79,6 +79,25 @@ class Interp:
             return [self.eval_expr(e, env) for e in x["items"]]
         if k == "map":
             return {self.eval_expr(k, env): self.eval_expr(v, env) for k, v in x["pairs"]}
+        if k == "for":
+            lst = self.eval_expr(x["list"], env)
+            if isinstance(lst, str):
+                import json as _json
+                lst = _json.loads(lst)
+            ret = 0
+            for e in lst:
+                import json as _json
+                ret = self.eval_expr(x["body"], env | {x["var"]: _json.dumps(e) if not isinstance(e, str) else _json.dumps(e)})
+            return ret
+        if k == "fold":
+            import json as _json
+            lst = self.eval_expr(x["list"], env)
+            if isinstance(lst, str):
+                lst = _json.loads(lst)
+            acc = self.eval_expr(x["init"], env)
+            for e in lst:
+                acc = self.eval_expr(x["body"], env | {x["var"]: _json.dumps(e), "acc": acc})
+            return acc
         if k == "try":
             try:
                 return self.eval_expr(x["body"], env)
@@ -252,6 +271,18 @@ class Interp:
                 return int(args[0].strip())
             except ValueError:
                 raise RuntimeFailure(VeritError("BAD_ARG", f"parseInt: invalid integer '{args[0]}'", node=x.get("id")))
+        if name == "listMap":
+            import json as _json
+            lst = args[1]
+            if isinstance(lst, str):
+                lst = _json.loads(lst)
+            return _json.dumps([self.call(args[0], [_json.loads(e) if isinstance(e, str) and e.startswith(("[", "{")) else (int(e) if isinstance(e, str) and e.lstrip("-").isdigit() else e)]) for e in lst])
+        if name == "listFilter":
+            import json as _json
+            lst = args[1]
+            if isinstance(lst, str):
+                lst = _json.loads(lst)
+            return _json.dumps([e for e in lst if _truthy(self.call(args[0], [int(e) if isinstance(e, str) and e.lstrip("-").isdigit() else e]))])
         if name == "argCount":
             return len(self.argv)
         if name == "arg":

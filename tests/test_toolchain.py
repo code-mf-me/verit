@@ -176,6 +176,35 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_list_iteration_for_fold_map_filter(self):
+        prog = ('(def double (x) (returns int) (requires true) (ensures true) (* x 2)) '
+                '(def isbig (x) (returns bool) (requires true) (ensures true) (> x 2)) '
+                '(def main () (requires true) (ensures (= ret 0)) '
+                '(let a (print (listMap "double" (list 1 2 3))) '
+                '(let b (print (listFilter "isbig" (list 1 2 3 4))) '
+                '(let c (print (str (for i (list 1 2 3) (+ (parseInt i) 1)))) '
+                '(let d (print (str (fold x 0 (list 1 2 3 4) (+ acc (parseInt x))))) 0)))))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "[2,4,6]\n[3,4]\n4\n10\n")
+        finally:
+            os.unlink(path)
+
+    def test_for_empty_list_returns_zero(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write('(def main () (requires true) (ensures (= ret 0)) (print (str (for i (list ) 5))))')
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "0\n")
+        finally:
+            os.unlink(path)
+
     def test_contract_violation_at_runtime(self):
         with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
             f.write('(def main () (requires true) (ensures (= ret 1)) 0)')
