@@ -66,6 +66,16 @@ def map_(pairs: list[tuple[dict, dict]]) -> dict:
             "id": _id("map", json.dumps(pairs, sort_keys=True))}
 
 
+def for_(var: str, list_e: dict, body: dict) -> dict:
+    return {"kind": "for", "var": var, "list": list_e, "body": body,
+            "id": _id("for", var + json.dumps([list_e, body], sort_keys=True))}
+
+
+def fold(var: str, init: dict, list_e: dict, body: dict) -> dict:
+    return {"kind": "fold", "var": var, "init": init, "list": list_e, "body": body,
+            "id": _id("fold", var + json.dumps([init, list_e, body], sort_keys=True))}
+
+
 def try_(body: dict, catch: str, handler: dict) -> dict:
     return {"kind": "try", "body": body, "catch": catch, "handler": handler,
             "id": _id("try", catch + json.dumps([body, handler], sort_keys=True))}

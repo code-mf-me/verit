@@ -48,6 +48,8 @@ _EFFECT_SIG = {
     "toLower": (["string"], "string"),
     "contains": (["string", "string"], "bool"),
     "parseInt": (["string"], "int"),
+    "listMap": (["string", "list"], "list"),
+    "listFilter": (["string", "list"], "list"),
 }
 
 _ARITH = {"+", "-", "*", "/", "%"}
@@ -125,6 +127,12 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
                             pt[i] = "string"
                 return fns[name].get("returns", "int")
             return _EFFECT_SIG.get(name, ([], "any"))[1]
+        if k == "for":
+            typeof(x["list"], env)
+            return typeof(x["body"], {**env, x["var"]: "string"})
+        if k == "fold":
+            it = typeof(x["init"], env)
+            return typeof(x["body"], {**env, x["var"]: "string", "acc": it})
         if k == "try":
             typeof(x["body"], env)
             return typeof(x["handler"], {**env, x["catch"]: "string"})
@@ -295,6 +303,28 @@ class Checker:
                 return ret
             self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))
             return "any"
+        if k == "for":
+            lt = self.type_of(x["list"])
+            if lt not in ("list", "map", "any"):
+                self._err("TYPE_MISMATCH", f"for needs a list, got {lt}", x.get("id"))
+            saved = self.env
+            self.env = dict(self.env)
+            self.env[x["var"]] = "string"
+            bt = self.type_of(x["body"])
+            self.env = saved
+            return bt
+        if k == "fold":
+            it = self.type_of(x["init"])
+            saved = self.env
+            self.env = dict(self.env)
+            self.env[x["var"]] = "string"
+            self.env["acc"] = it
+            bt = self.type_of(x["body"])
+            self.env = saved
+            if not _compat(it, bt):
+                self._err("TYPE_MISMATCH", f"fold init is {it} but body is {bt}", x.get("id"))
+                return "any"
+            return it
         if k == "try":
             bt = self.type_of(x["body"])
             saved = self.env

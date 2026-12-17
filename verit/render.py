@@ -35,6 +35,10 @@ def render_expr(x: dict) -> str:
     if k == "app":
         inner = " ".join(render_expr(a) for a in x["args"])
         return f'({x["fn"]} {inner})' if inner else f'({x["fn"]})'
+    if k == "for":
+        return f'(for {x["var"]} {render_expr(x["list"])} {render_expr(x["body"])})'
+    if k == "fold":
+        return f'(fold {x["var"]} {render_expr(x["init"])} {render_expr(x["list"])} {render_expr(x["body"])})'
     if k == "try":
         return f'(try {render_expr(x["body"])} (catch {x["catch"]} {render_expr(x["handler"])})'
     raise ValueError(f"bad node kind {k!r}")

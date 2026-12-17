@@ -261,6 +261,47 @@ static long verit_len(const char *s) {
     if (*p == 91) return verit_ajlen(s);
     return (long)strlen(s);
 }
+static long verit_call1(const char *name, long a);
+static char *verit_listMap(const char *fn, const char *arr) {
+    long n = verit_ajlen(arr);
+    char *out = malloc(strlen(arr) * 4 + 16);
+    size_t o = 0;
+    out[o++] = '[';
+    for (long i = 0; i < n; i++) {
+        char *e = verit_ajelem(arr, i);
+        long r = verit_call1(fn, atol(e));
+        char buf[32];
+        snprintf(buf, 32, "%ld", r);
+        if (i) out[o++] = ',';
+        strcpy(out + o, buf);
+        o += strlen(buf);
+        free(e);
+    }
+    out[o++] = ']';
+    out[o] = 0;
+    return out;
+}
+static char *verit_listFilter(const char *fn, const char *arr) {
+    long n = verit_ajlen(arr);
+    char *out = malloc(strlen(arr) * 2 + 4);
+    size_t o = 0;
+    out[o++] = '[';
+    int first = 1;
+    for (long i = 0; i < n; i++) {
+        char *e = verit_ajelem(arr, i);
+        if (verit_call1(fn, atol(e))) {
+            if (!first) out[o++] = ',';
+            first = 0;
+            size_t el = strlen(e);
+            memcpy(out + o, e, el);
+            o += el;
+        }
+        free(e);
+    }
+    out[o++] = ']';
+    out[o] = 0;
+    return out;
+}
 static char *verit_at(const char *s, long i) {
     const char *p = verit_jskip(s);
     if (*p == 91) return verit_ajelem(s, i);
@@ -499,7 +540,7 @@ class _Gen:
                     "listPush": "list", "listSet": "list", "mapPut": "map",
                     "abs": "int", "min": "int", "max": "int", "gcd": "int", "pow": "int",
                     "trim": "string", "toUpper": "string", "toLower": "string",
-                    "contains": "bool", "parseInt": "int"}.get(name, "int")
+                    "contains": "bool", "parseInt": "int", "listMap": "list", "listFilter": "list"}.get(name, "int")
         if k == "try":
             bt = self.typeof(x["body"])
             saved = dict(self.env)
@@ -509,6 +550,21 @@ class _Gen:
             if not _compat(bt, ht):
                 return "any"
             return ht if bt == "any" else bt
+        if k == "for":
+            self.typeof(x["list"])
+            saved = dict(self.env)
+            self.env[x["var"]] = "string"
+            bt = self.typeof(x["body"])
+            self.env = saved
+            return bt
+        if k == "fold":
+            it = self.typeof(x["init"])
+            saved = dict(self.env)
+            self.env[x["var"]] = "string"
+            self.env["acc"] = it
+            bt = self.typeof(x["body"])
+            self.env = saved
+            return it if it != "any" else bt
         return "int"
 
     def ctype(self, t: str) -> str:
@@ -609,6 +665,33 @@ class _Gen:
                     out = f'verit_concat({out}, ",")'
                 out = f'verit_concat({out}, {pe})'
             return f'verit_concat({out}, "}}")'
+        if k == "for":
+            lc = self.expr(x["list"])
+            saved = dict(self.env)
+            self.env[x["var"]] = "string"
+            bt = self.typeof(x["body"])
+            bc = self.expr(x["body"])
+            self.env = saved
+            ct = self.ctype(bt)
+            vn = x["var"].replace("-", "_")
+            return (f'({{ {ct} verit_for_r = 0; long verit_for_n = verit_ajlen({lc}); '
+                    f'for (long verit_for_i = 0; verit_for_i < verit_for_n; verit_for_i++) {{ '
+                    f'const char *{vn} = verit_ajelem({lc}, verit_for_i); verit_for_r = ({bc}); }} verit_for_r; }})')
+        if k == "fold":
+            it = self.typeof(x["init"])
+            ic = self.expr(x["init"])
+            lc = self.expr(x["list"])
+            saved = dict(self.env)
+            self.env[x["var"]] = "string"
+            self.env["acc"] = it
+            bt = self.typeof(x["body"])
+            bc = self.expr(x["body"])
+            self.env = saved
+            ct = self.ctype(it)
+            vn = x["var"].replace("-", "_")
+            return (f'({{ {ct} acc = ({ic}); long verit_for_n = verit_ajlen({lc}); '
+                    f'for (long verit_for_i = 0; verit_for_i < verit_for_n; verit_for_i++) {{ '
+                    f'const char *{vn} = verit_ajelem({lc}, verit_for_i); acc = ({bc}); }} acc; }})')
         if k == "try":
             bt = self.typeof(x["body"])
             saved = dict(self.env)
@@ -627,6 +710,10 @@ class _Gen:
         if k == "app":
             name = x["fn"]
             args = [self.expr(a) for a in x["args"]]
+            if name == "listMap":
+                return f'verit_listMap({self.expr(x["args"][0])}, {self.expr(x["args"][1])})'
+            if name == "listFilter":
+                return f'verit_listFilter({self.expr(x["args"][0])}, {self.expr(x["args"][1])})'
             if name == "print":
                 return f'(printf("%s\\n", {args[0]}), 0L)'
             if name == "readLine":
@@ -744,6 +831,15 @@ def gen_c(module: list[dict]) -> str:
     parts.append("\n".join(
         f'static {g.ctype(f.get("returns", "int"))} {_cname(f["name"])}({", ".join(g.ctype(t) + " " + p.replace("-", "_") for p, t in zip(f["params"], g.ptypes.get(f["name"], []))) or "void"});'
         for f in module))
+    parts.append("")
+    dispatch = ["static long verit_call1(const char *name, long a) {"]
+    for f in module:
+        if len(f["params"]) == 1 and f.get("returns", "int") in ("int", "bool"):
+            dispatch.append(f'    if (strcmp(name, "{f["name"]}") == 0) return {_cname(f["name"])}(a);')
+    dispatch.append('    verit_fail("UNKNOWN_FN", "listMap/listFilter: unknown function", name);')
+    dispatch.append("    return 0;")
+    dispatch.append("}")
+    parts.append("\n".join(dispatch))
     parts.append("")
     for f in module:
         parts.append(g.gen_fn(f))

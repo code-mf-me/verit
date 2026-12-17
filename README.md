@@ -78,6 +78,7 @@ run verit programs with `verit build prog.verit -o prog`.
 - effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
 - numeric builtins: `abs`, `min`, `max`, `gcd`, `pow` (int, truncating; `pow` with negative exponent fails with `BAD_ARG`)
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
+- list iteration: `(for x list body ...)` binds each element (as a JSON string) and returns the last body value (`0` for empty lists); `(fold x init list body ...)` threads an `acc` accumulator; `(listMap "fn" list)` / `(listFilter "fn" list)` apply a 1-arg int/bool function by name
 - recoverable errors: `(try e (catch err body))` catches runtime failures (e.g. `DIV_ZERO`, `IO_ERROR`) and binds `err` to the error code string; body and handler must have the same type
 
 ## Tests
@@ -85,7 +86,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (47 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (68 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,

@@ -8,6 +8,8 @@ Grammar:
              | (if e e e)
              | (let NAME e e)
              | (try e (catch NAME e))
+             | (for NAME e e ...)
+             | (fold NAME e e e ...)
              | (NAME e ...)    application; effects: print readLine readFile writeFile
 """
 from __future__ import annotations
@@ -171,6 +173,14 @@ def _build_form(head: str, args: list[dict]) -> dict:
         if len(args) < 3 or args[0]["kind"] != "var":
             raise VeritError("SYNTAX", "let expects (let NAME value body ...)")
         return ast.let(args[0]["name"], args[1], ast.begin(args[2:]))
+    if head == "for":
+        if len(args) < 3 or args[0]["kind"] != "var":
+            raise VeritError("SYNTAX", "for expects (for NAME list body ...)")
+        return ast.for_(args[0]["name"], args[1], ast.begin(args[2:]))
+    if head == "fold":
+        if len(args) < 4 or args[0]["kind"] != "var":
+            raise VeritError("SYNTAX", "fold expects (fold NAME init list body ...)")
+        return ast.fold(args[0]["name"], args[1], args[2], ast.begin(args[3:]))
     if head == "try":
         if (len(args) != 2 or args[1]["kind"] != "app" or args[1]["fn"] != "catch"
                 or len(args[1]["args"]) != 2 or args[1]["args"][0]["kind"] != "var"):
