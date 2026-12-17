@@ -24,6 +24,22 @@ bin/verit build examples/hello/hello.verit -o hello && ./hello
 
 See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 
+## Native binary (dogfooded, no Python at run time)
+
+`cli.verit` is the whole toolchain written in verit. One Python bootstrap
+builds the first native binary; after that the binary rebuilds itself and
+compiles any verit program — Python is no longer needed:
+
+```bash
+make                # python3 bin/verit build cli.verit -o dist/verit (one-time bootstrap)
+make selfhost       # dist/verit build cli.verit  ->  rebuilds itself natively
+make examples       # compile the examples with the native binary
+./dist/verit build examples/hello/hello.verit -o hello && ./hello
+```
+
+Distribute `dist/verit` + a C compiler (`cc`): anyone can then compile and
+run verit programs with `verit build prog.verit -o prog`.
+
 ## Language sketch
 
 ```lisp
