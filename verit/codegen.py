@@ -11,7 +11,7 @@ import os
 import subprocess
 import tempfile
 
-from .checker import _compat, infer_param_types
+from .checker import _ARITH, _BITWISE, _compat, infer_param_types
 from .errors import VeritError
 
 _HEADER = """#include <stdio.h>
@@ -487,7 +487,6 @@ static char *verit_mapPut(const char *obj, const char *key, const char *val) {
 }
 """
 
-_ARITH = {"+", "-", "*", "/", "%"}
 
 
 def _cname(name: str) -> str:
@@ -521,6 +520,8 @@ class _Gen:
                 return "string"
             if op in _ARITH:
                 return "float" if "float" in (lt, rt) else "int"
+            if op in _BITWISE or op == "~":
+                return "int"
             return "bool"
         if k == "begin":
             t = "int"
@@ -611,6 +612,8 @@ class _Gen:
                 return f'({self.expr(x["lhs"])} || {self.expr(x["rhs"])})'
             if op == "not":
                 return f'!({self.expr(x["lhs"])})'
+            if op == "~":
+                return f'(~{self.expr(x["lhs"])})'
             l, r = self.expr(x["lhs"]), self.expr(x["rhs"])
             lt2 = self.typeof(x["lhs"])
             rt2 = self.typeof(x["rhs"])

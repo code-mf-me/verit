@@ -152,10 +152,10 @@ def _build_form(head: str, args: list[dict]) -> dict:
             raise VeritError("SYNTAX", f"operator '{head}' expects 2 operands, got {len(args)}")
         return ast.binop(head, args[0], args[1])
     if head in ast.LOGIC_OPS:
-        if head == "not":
+        if head == "not" or head == "~":
             if len(args) != 1:
-                raise VeritError("SYNTAX", "not expects 1 operand")
-            return ast.binop("not", args[0])
+                raise VeritError("SYNTAX", f"{head} expects 1 operand")
+            return ast.binop(head, args[0])
         if len(args) != 2:
             raise VeritError("SYNTAX", f"'{head}' expects 2 operands, got {len(args)}")
         return ast.binop(head, args[0], args[1])
