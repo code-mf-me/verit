@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import interp, render
+from . import __version__, interp, render
 from .checker import check_module
 from .codegen import compile_native
 from .errors import VeritError
@@ -35,6 +35,7 @@ def _fail(err: VeritError) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="verit", description="Verit language toolchain (Linux)")
+    ap.add_argument("--version", action="version", version=f"verit {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("check", "ast", "show", "run"):
         p = sub.add_parser(name)

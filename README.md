@@ -15,12 +15,31 @@ Early implementation (Linux):
 - `examples/` — hello world, terminal echo, file-based word count.
 - `docs/getting-started.md` — full hello-world instructions.
 
+## Install (Linux x86-64)
+
+Download the standalone binary from the [latest release](https://github.com/code-mf-me/verit/releases/latest) — no Python required:
+
+```bash
+curl -LO https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64
+curl -LO https://github.com/code-mf-me/verit/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS
+chmod +x verit-linux-x86_64
+./verit-linux-x86_64 --version
+```
+
+`verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
+`check`, `ast`, and `show` work with the binary alone.
+
 ## Quickstart
+
+From a repo checkout (Python 3.12+):
 
 ```bash
 bin/verit run examples/hello/hello.verit     # hello, world
 bin/verit build examples/hello/hello.verit -o hello && ./hello
 ```
+
+With the downloaded binary, replace `bin/verit` with `./verit-linux-x86_64`.
 
 See [docs/getting-started.md](docs/getting-started.md) for the full walkthrough.
 

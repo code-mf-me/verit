@@ -18,6 +18,11 @@ def run_verit(*args, cwd=None, stdin=None):
 
 
 class TestVeritToolchain(unittest.TestCase):
+    def test_version(self):
+        r = run_verit("--version")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("verit", r.stdout)
+
     def test_check_examples(self):
         for name in ("hello", "echo", "wordcount"):
             with self.subTest(example=name):
