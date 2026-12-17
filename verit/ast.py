@@ -56,6 +56,16 @@ def begin(body: list[dict]) -> dict:
     return {"kind": "begin", "body": body, "id": _id("begin", json.dumps(body, sort_keys=True))}
 
 
+def list_(items: list[dict]) -> dict:
+    return {"kind": "list", "items": items,
+            "id": _id("list", json.dumps(items, sort_keys=True))}
+
+
+def map_(pairs: list[tuple[dict, dict]]) -> dict:
+    return {"kind": "map", "pairs": [[k, v] for k, v in pairs],
+            "id": _id("map", json.dumps(pairs, sort_keys=True))}
+
+
 def app(fn: str, args: list[dict]) -> dict:
     return {"kind": "app", "fn": fn, "args": args,
             "id": _id("app", fn + json.dumps(args, sort_keys=True))}

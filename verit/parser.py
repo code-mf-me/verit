@@ -160,6 +160,12 @@ def _build_form(head: str, args: list[dict]) -> dict:
         if len(args) != 3:
             raise VeritError("SYNTAX", f"if expects 3 operands, got {len(args)}")
         return ast.iff(args[0], args[1], args[2])
+    if head == "list":
+        return ast.list_(args)
+    if head == "map":
+        if len(args) % 2 != 0:
+            raise VeritError("SYNTAX", "map expects key value pairs")
+        return ast.map_([(args[i], args[i + 1]) for i in range(0, len(args), 2)])
     if head == "let":
         if len(args) < 3 or args[0]["kind"] != "var":
             raise VeritError("SYNTAX", "let expects (let NAME value body ...)")

@@ -41,6 +41,15 @@ class TestVeritToolchain(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "words: 5\n")
 
+    def test_listmap_build_and_run_native(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "listmap")
+            r = run_verit("build", os.path.join(EXAMPLES, "listmap.verit"), "-o", out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            r = subprocess.run([out], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "3\n1\n3\nhello\n42\n3\ny\n0\n")
+
     def test_build_native_elf(self):
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "hello")

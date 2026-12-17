@@ -13,8 +13,8 @@ _EFFECT_SIG = {
     "readLine": ([], "string"),
     "readFile": (["string"], "string"),
     "writeFile": (["string", "string"], "int"),
-    "len": (["string"], "int"),
-    "at": (["string", "int"], "string"),
+    "len": (["any"], "int"),
+    "at": (["any", "int"], "string"),
     "str": (["int"], "string"),
     "substr": (["string", "int", "int"], "string"),
     "indexOf": (["string", "string"], "int"),
@@ -26,6 +26,9 @@ _EFFECT_SIG = {
     "exec": (["string"], "int"),
     "printErr": (["string"], "int"),
     "replace": (["string", "string", "string"], "string"),
+    "mapGet": (["map", "string"], "string"),
+    "jstr": (["string"], "string"),
+    "jnum": (["string"], "int"),
     "argCount": ([], "int"),
     "arg": (["int"], "string"),
 }
@@ -74,6 +77,15 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
             for e in x["body"]:
                 t = typeof(e, env)
             return t
+        if k == "list":
+            for e in x["items"]:
+                typeof(e, env)
+            return "list"
+        if k == "map":
+            for pair in x["pairs"]:
+                typeof(pair[0], env)
+                typeof(pair[1], env)
+            return "map"
         if k == "app":
             name = x["fn"]
             atypes = [typeof(a, env) for a in x["args"]]
@@ -177,6 +189,10 @@ class Checker:
                     self._err("TYPE_MISMATCH", f"'{op}' needs ints, got {lt}, {rt}", x.get("id"))
                 return "bool"
             if op in ("=", "!="):
+                if lt in ("list", "map"):
+                    lt = "string"
+                if rt in ("list", "map"):
+                    rt = "string"
                 if lt != rt and "any" not in (lt, rt):
                     self._err("TYPE_MISMATCH", f"'{op}' compares {lt} with {rt}", x.get("id"))
                 return "bool"
@@ -213,6 +229,17 @@ class Checker:
             bt = self.type_of(x["body"])
             self.env = saved
             return bt
+        if k == "list":
+            for e in x["items"]:
+                self.type_of(e)
+            return "list"
+        if k == "map":
+            for pair in x["pairs"]:
+                kt = self.type_of(pair[0])
+                if kt not in ("string", "any"):
+                    self._err("TYPE_MISMATCH", f"map key must be string, got {kt}", pair[0].get("id"))
+                self.type_of(pair[1])
+            return "map"
         if k == "app":
             fname = x["fn"]
             args = [self.type_of(a) for a in x["args"]]
@@ -231,7 +258,7 @@ class Checker:
                     self._err("ARITY", f"{fname} expects {len(sig)} args, got {len(args)}", x.get("id"))
                 else:
                     for want, got in zip(sig, args):
-                        if want != got and got != "any":
+                        if want != got and got != "any" and want != "any":
                             self._err("TYPE_MISMATCH", f"{fname} arg must be {want}, got {got}", x.get("id"))
                 return ret
             self._err("UNKNOWN_FN", f"call to unknown function '{fname}'", x.get("id"))

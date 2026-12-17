@@ -75,6 +75,10 @@ class Interp:
         if k == "let":
             v = self.eval_expr(x["value"], env)
             return self.eval_expr(x["body"], env | {x["name"]: v})
+        if k == "list":
+            return [self.eval_expr(e, env) for e in x["items"]]
+        if k == "map":
+            return {self.eval_expr(k, env): self.eval_expr(v, env) for k, v in x["pairs"]}
         if k == "app":
             return self._app(x, env)
         raise RuntimeFailure(VeritError("BAD_NODE", f"cannot evaluate node kind {k!r}", node=x.get("id")))
@@ -131,7 +135,19 @@ class Interp:
             return 0
         if name == "len":
             return len(args[0])
+        if name == "mapGet":
+            import json as _json
+            v = args[0].get(args[1])
+            return _json.dumps(v) if v is not None else "null"
+        if name == "jstr":
+            import json as _json
+            return _json.loads(args[0]) if args[0].startswith('"') else args[0]
+        if name == "jnum":
+            return int(args[0])
         if name == "at":
+            import json as _json
+            if isinstance(args[0], list):
+                return _json.dumps(args[0][args[1]])
             return args[0][args[1]]
         if name == "str":
             return str(args[0])
