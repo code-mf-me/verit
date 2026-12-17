@@ -59,7 +59,9 @@ run verit programs with `verit build prog.verit -o prog`.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests
+make test          # both suites below
+make test-py       # Python unittest suite (tests the Python toolchain)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (40 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,

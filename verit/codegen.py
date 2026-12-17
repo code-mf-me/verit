@@ -606,7 +606,7 @@ class _Gen:
             if name == "fromCharCode":
                 return f'verit_fromCharCode({args[0]})'
             if name == "exec":
-                return f'((long)system({args[0]}))'
+                return f'((long)(system({args[0]}) >> 8))'
             if name == "printErr":
                 return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
             if name == "replace":
@@ -653,7 +653,7 @@ def gen_c(module: list[dict]) -> str:
         parts.append(g.gen_fn(f))
         parts.append("")
     if any(f["name"] == "main" for f in module):
-        parts.append("int main(int argc, char **argv) {\n  verit_argc_g = argc;\n  verit_argv_g = argv;\n  verit_main();\n  return 0;\n}")
+        parts.append("int main(int argc, char **argv) {\n  verit_argc_g = argc;\n  verit_argv_g = argv;\n  return (int)verit_main();\n}")
     return "\n".join(parts)
 
 

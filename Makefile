@@ -15,8 +15,14 @@ selfhost: $(VERIT)
 	$(VERIT) build cli.verit -o $(VERIT).new
 	mv $(VERIT).new $(VERIT)
 
-test:
+test: test-py test-verit
+
+test-py:
 	$(PY) -m unittest discover -s tests
+
+# Run the verit-native test suite with the native binary.
+test-verit: $(VERIT)
+	$(VERIT) test tests/tests.verit
 
 examples: $(VERIT)
 	$(VERIT) build examples/hello/hello.verit -o dist/hello
