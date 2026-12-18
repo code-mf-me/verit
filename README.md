@@ -81,13 +81,14 @@ run verit programs with `verit build prog.verit -o prog`.
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
 - list iteration: `(for x list body ...)` binds each element (as a JSON string) and returns the last body value (`0` for empty lists); `(fold x init list body ...)` threads an `acc` accumulator; `(listMap "fn" list)` / `(listFilter "fn" list)` apply a 1-arg int/bool function by name
 - recoverable errors: `(try e (catch err body))` catches runtime failures (e.g. `DIV_ZERO`, `IO_ERROR`) and binds `err` to the error code string; body and handler must have the same type
+- modules: a top-level `(import "path.verit")` form loads another file (resolved relative to the importing file, `/`-absolute paths allowed); imported defs are merged before local defs; a circular import fails with `IMPORT_CYCLE`, a missing file with `IO_ERROR`, and an imported module must not define `main` (`BAD_IMPORT`)
 
 ## Tests
 
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (87 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (95 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
