@@ -116,6 +116,12 @@ def infer_param_types(module: list[dict]) -> dict[str, list[str]]:
             tt = typeof(x["then"], env)
             typeof(x["otherwise"], env)
             return tt
+        if k == "cond":
+            t = "int"
+            for test, body in x["clauses"]:
+                typeof(test, env)
+                t = typeof(body, env)
+            return t
         if k == "let":
             vt = typeof(x["value"], env)
             return typeof(x["body"], {**env, x["name"]: vt})
@@ -300,6 +306,21 @@ class Checker:
                 return tt if et == "any" else et
             self._err("TYPE_MISMATCH", f"if branches differ: {tt} vs {et}", x.get("id"))
             return "any"
+        if k == "cond":
+            t = None
+            for test, body in x["clauses"]:
+                ct = self.type_of(test)
+                if ct not in ("bool", "any"):
+                    self._err("TYPE_MISMATCH", f"cond test must be bool, got {ct}", test.get("id"))
+                bt = self.type_of(body)
+                if t is None:
+                    t = bt
+                elif _compat(t, bt):
+                    t = t if bt == "any" else bt
+                else:
+                    self._err("TYPE_MISMATCH", f"cond branches differ: {t} vs {bt}", x.get("id"))
+                    return "any"
+            return t if t is not None else "int"
         if k == "let":
             vt = self.type_of(x["value"])
             saved = self.env

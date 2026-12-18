@@ -530,6 +530,12 @@ class _Gen:
             return t
         if k == "if":
             return self.typeof(x["then"])
+        if k == "cond":
+            t = "int"
+            for test, body in x["clauses"]:
+                self.typeof(test)
+                t = self.typeof(body)
+            return t
         if k == "let":
             vt = self.typeof(x["value"])
             saved = dict(self.env)
@@ -650,6 +656,11 @@ class _Gen:
             return f'({{ {stmts} {self.expr(x["body"][-1])}; }})'
         if k == "if":
             return f'({self.expr(x["cond"])} ? ({self.expr(x["then"])}) : ({self.expr(x["otherwise"])}))'
+        if k == "cond":
+            out = f'(verit_fail("NO_MATCH", "cond: no clause matched", "{x.get("id", "")}"), 0L)'
+            for test, body in reversed(x["clauses"]):
+                out = f'({self.expr(test)} ? ({self.expr(body)}) : {out})'
+            return out
         if k == "let":
             vt = self.typeof(x["value"])
             saved = dict(self.env)

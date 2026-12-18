@@ -24,6 +24,15 @@ def render_expr(x: dict) -> str:
         return "(begin " + " ".join(render_expr(e) for e in x["body"]) + ")"
     if k == "if":
         return f'(if {render_expr(x["cond"])} {render_expr(x["then"])} {render_expr(x["otherwise"])})'
+    if k == "cond":
+        parts = []
+        for test, body in x["clauses"]:
+            if test["kind"] == "bool" and test["value"] is True:
+                head = "else"
+            else:
+                head = render_expr(test)
+            parts.append(f'({head} {render_expr(body)})')
+        return "(cond " + " ".join(parts) + ")"
     if k == "let":
         return f'(let {x["name"]} {render_expr(x["value"])} {render_expr(x["body"])})'
     if k == "list":
