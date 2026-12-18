@@ -198,6 +198,62 @@
         (readClausesBody toks (readPos e) name params req ens
           (if (= (size body) 0) (+ "[" (readNode e)) (+ body (+ "," (readNode e)))) returns)))))
 
+(def skipFormR (toks i d) (returns int) (requires true) (ensures true)
+  (if (< i (jlen toks))
+    (let t (jelem toks i)
+      (if (= t "\"(\"") (skipFormR toks (+ i 1) (+ d 1))
+        (if (= t "\")\"") (if (= d 1) (+ i 1) (skipFormR toks (+ i 1) (- d 1)))
+          (skipFormR toks (+ i 1) d))))
+    i))
+
+(def skipForm (toks i) (returns int) (requires true) (ensures true) (skipFormR toks i 0))
+
+(def copyForm (toks i end acc) (returns string) (requires true) (ensures true)
+  (if (< i end) (copyForm toks (+ i 1) end (listPush acc (jelem toks i))) acc))
+
+(def scanImports (toks i paths kept) (returns string) (requires true) (ensures true)
+  (if (< i (jlen toks))
+    (if (and (= (jelem toks i) "\"(\"") (= (jstrFull (jelem toks (+ i 1))) "import"))
+      (scanImports toks (skipForm toks i) (listPush paths (jelem toks (+ i 2))) kept)
+      (let e (skipForm toks i)
+        (scanImports toks e paths (copyForm toks i e kept))))
+    (pair2 paths kept)))
+
+(def lastSlash (file i) (returns int) (requires true) (ensures true)
+  (if (< i (size file)) (let r (lastSlash file (+ i 1)) (if (and (= (charCodeAt file i) 47) (< r 0)) i r)) (- 0 1)))
+
+(def dirOf (file) (returns string) (requires true) (ensures true)
+  (let ls (lastSlash file 0) (if (< ls 0) "" (substr file 0 (+ ls 1)))))
+
+(def resolvePath (base p) (returns string) (requires true) (ensures true)
+  (if (= (charCodeAt p 0) 47) p (+ base p)))
+
+(def inList (x lst i) (returns bool) (requires true) (ensures true)
+  (if (< i (jlen lst)) (if (= (jstr (jelem lst i)) x) true (inList x lst (+ i 1))) false))
+
+(def arrBody (arr) (returns string) (requires true) (ensures true) (substr arr 1 (- (size arr) 2)))
+
+(def arrCat (a b) (returns string) (requires true) (ensures true)
+  (if (= (size a) 0) b (if (= a "[]") b (if (= b "[]") a (+ "[" (+ (arrBody a) (+ "," (+ (arrBody b) "]"))))))))
+
+(def loadImports (paths i base stack acc) (returns string) (requires true) (ensures true)
+(if (< i (jlen paths)) (let p (jstr (jstr (jelem paths i)))
+(let full (resolvePath base p)
+  (if (inList full stack 0) (failc "IMPORT_CYCLE" (+ "circular import: " full))
+(let src (readFile full)
+(let toks (tokenize src 0 "")
+(let pr (scanImports toks 0 (list) (list))
+  (loadImports paths (+ i 1) base stack
+    (arrCat acc (arrCat (loadImports (jelem pr 0) 0 (dirOf full) (listPush stack (jescQ full)) "") (parseModule (jelem pr 1) 0 "")))))))))) acc))
+
+
+(def loadFile (path stack) (returns string) (requires true) (ensures true)
+  (let src (readFile path)
+  (let toks (tokenize src 0 "")
+  (let pr (scanImports toks 0 (list) (list))
+    (arrCat (loadImports (jelem pr 0) 0 (dirOf path) (listPush stack (jescQ path)) "[]") (parseModule (jelem pr 1) 0 ""))))))
+
+
 (def parseModule (toks pos acc) (returns string) (requires true) (ensures true)
   (if (< pos (jlen toks))
     (let f (readExpr toks pos)
@@ -538,7 +594,7 @@
 
 (def doUsage () (returns int) (requires true) (ensures true) (let z (printErr "usage: verit <tok|ast|show|check|build|run|test|emit> <file> [-o out]") 2))
 
-(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print "verit 0.1.1") (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (parseModule toks 0 "") (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage))))))))))))))))))
+(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print "verit 0.1.1") (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (loadFile file (list)) (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage))))))))))))))))))
 
 (def readList (toks pos) (returns string) (requires true) (ensures true) (let args (readBegin toks (+ pos 2) "") (pair2 (str (readPos args)) (+ (+ "[\"list\"," (readNode args)) "]"))))
 

@@ -283,6 +283,60 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def _write(self, d, name, content):
+        p = os.path.join(d, name)
+        with open(p, "w") as f:
+            f.write(content)
+        return p
+
+    def test_import_module(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._write(d, "lib.verit",
+                        '(def double (x) (returns int) (requires true) (ensures true) (* x 2))\n')
+            main = self._write(d, "main.verit",
+                               '(import "lib.verit")\n'
+                               '(def main () (requires true) (ensures (= ret 0)) '
+                               '(print (str (+ (double 5) (triple 2)))) 0)\n'
+                               '(def triple (x) (returns int) (requires true) (ensures true) (* x 3))\n')
+            r = run_verit("run", main)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "16\n")
+
+    def test_import_missing_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            main = self._write(d, "main.verit",
+                               '(import "nope-xyz.verit")\n'
+                               '(def main () (requires true) (ensures (= ret 0)) 0)\n')
+            r = run_verit("run", main)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "IO_ERROR")
+
+    def test_import_cycle(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self._write(d, "a.verit",
+                            '(import "b.verit")\n(def main () (requires true) (ensures (= ret 0)) 0)\n')
+            self._write(d, "b.verit",
+                        '(import "a.verit")\n(def b () (returns int) (requires true) (ensures true) 1)\n')
+            r = run_verit("run", a)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "IMPORT_CYCLE")
+
+    def test_import_in_subdirectory(self):
+        with tempfile.TemporaryDirectory() as d:
+            sub = os.path.join(d, "sub")
+            os.mkdir(sub)
+            self._write(sub, "util.verit",
+                        '(def inc (x) (returns int) (requires true) (ensures true) (+ x 1))\n')
+            main = self._write(d, "main.verit",
+                               '(import "sub/util.verit")\n'
+                               '(def main () (requires true) (ensures (= ret 0)) '
+                               '(print (str (inc 41))) 0)\n')
+            r = run_verit("run", main)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "42\n")
+
 
 if __name__ == "__main__":
     unittest.main()

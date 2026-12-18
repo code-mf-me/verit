@@ -19,13 +19,11 @@ from . import __version__, interp, render
 from .checker import check_module
 from .codegen import compile_native
 from .errors import VeritError
-from .parser import parse_module
+from .parser import parse_file
 
 
 def _load(path: str) -> dict:
-    with open(path, "r", encoding="utf-8") as f:
-        src = f.read()
-    return parse_module(src)
+    return parse_file(path)
 
 
 def _fail(err: VeritError) -> int:

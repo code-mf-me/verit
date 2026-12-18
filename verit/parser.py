@@ -54,6 +54,82 @@ def parse_module(src: str) -> list[dict]:
     return forms
 
 
+def _split_form_toks(toks: list[str]) -> list[list[str]]:
+    forms = []
+    i = 0
+    while i < len(toks):
+        if toks[i] != "(":
+            raise VeritError("SYNTAX", f"unexpected token {toks[i]!r} at top level")
+        depth = 0
+        j = i
+        ins = False
+        esc = False
+        while j < len(toks):
+            t = toks[j]
+            if ins:
+                if esc:
+                    esc = False
+                elif t == "\\":
+                    esc = True
+                elif t == '"':
+                    ins = False
+            else:
+                if t == '"':
+                    ins = True
+                elif t == "(":
+                    depth += 1
+                elif t == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            j += 1
+        if depth != 0:
+            raise VeritError("SYNTAX", "unbalanced parens in top-level form")
+        forms.append(toks[i:j + 1])
+        i = j + 1
+    return forms
+
+
+def parse_file(path: str) -> list[dict]:
+    import os
+    with open(path, "r", encoding="utf-8") as f:
+        src = f.read()
+    return parse_module_imports(src, os.path.dirname(os.path.abspath(path)), [os.path.abspath(path)])
+
+
+def parse_module_imports(src: str, base_dir: str = "", _stack: list | None = None) -> list[dict]:
+    """Parse a module, resolving top-level (import "path") forms by merging defs."""
+    import os
+    stack = list(_stack or [])
+    toks = tokenize(src)
+    imports: list[str] = []
+    kept: list[str] = []
+    for form in _split_form_toks(toks):
+        if len(form) == 4 and form[0] == "(" and form[1] == "import" and form[2].startswith('"') and form[3] == ")":
+            imports.append(_unescape(form[2][1:-1]))
+        else:
+            kept.extend(form)
+    mods: list[dict] = []
+    for imp in imports:
+        ipath = imp if os.path.isabs(imp) else os.path.join(base_dir, imp)
+        apath = os.path.abspath(ipath)
+        if apath in stack:
+            raise VeritError("IMPORT_CYCLE", f"circular import of {imp!r}")
+        if not os.path.exists(apath):
+            raise VeritError("IO_ERROR", f"cannot open import {imp!r}")
+        with open(apath, "r", encoding="utf-8") as f:
+            isrc = f.read()
+        imods = parse_module_imports(isrc, os.path.dirname(apath), stack + [apath])
+        for f in imods:
+            if f["name"] == "main":
+                raise VeritError("BAD_IMPORT", f"imported module {imp!r} must not define main")
+        mods.extend(imods)
+    local = parse_module(" ".join(kept)) if kept else []
+    if not local and not mods:
+        raise VeritError("SYNTAX", "expected one or more (def ...) forms")
+    return mods + local
+
+
 def parse_expr(src: str) -> dict:
     forms = _parse_all(src)
     if len(forms) != 1:
