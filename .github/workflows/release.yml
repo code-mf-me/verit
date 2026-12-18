@@ -14,12 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      # One-time bootstrap: the Python toolchain builds the first native
-      # binary (cli.verit is the toolchain written in verit and self-hosts).
+      # Bootstrap: download the latest release binary, then use it to build
+      # cli.verit (the toolchain written in verit, self-hosted).
       - name: Build native binary
         run: make
 

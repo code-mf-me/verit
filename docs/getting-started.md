@@ -5,12 +5,12 @@ Full instructions to go from zero to a running Verit program on Linux.
 ## 1. Prerequisites
 
 - Linux on x86-64
-- Python 3.12+ (the `verit` CLI is a Python launcher; the compiler emits C)
 - A C toolchain (`cc`, e.g. gcc or clang) — used to produce the native binary
+- `curl` — used to download the bootstrap binary on first build
 
 ## 2. Get the toolchain
 
-Either download the standalone binary (no Python needed) from the
+Either download the standalone binary from the
 [latest release](https://github.com/code-mf-me/verit/releases/latest):
 
 ```bash
@@ -19,7 +19,7 @@ sha256sum -c <(curl -fsSL https://github.com/code-mf-me/verit/releases/latest/do
 chmod +x verit-linux-x86_64
 ```
 
-or clone the repo and use the Python launcher:
+or clone the repo and use the CLI wrapper:
 
 ```bash
 git clone https://github.com/code-mf-me/verit.git
@@ -27,7 +27,8 @@ cd verit
 ```
 
 The CLI is `bin/verit` in a checkout, or `verit-linux-x86_64` from a release.
-No build step is needed for the CLI itself.
+On first use, `bin/verit` downloads the latest release binary to bootstrap
+`dist/verit`, then builds the toolchain from `cli.verit`.
 
 ## 3. Write your first program
 

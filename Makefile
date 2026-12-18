@@ -1,24 +1,25 @@
-PY := python3
 VERIT := dist/verit
+RELEASE_URL := https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64
 
-.PHONY: all selfhost test examples clean
+.PHONY: all selfhost test examples clean windows
 
 all: $(VERIT)
 
-# Bootstrap the native verit binary once, using the Python toolchain.
+# Bootstrap: download the latest release binary, then use it to build cli.verit.
+# After this, dist/verit is self-hosted and rebuilds itself from cli.verit.
 $(VERIT): cli.verit
 	mkdir -p dist
-	$(PY) bin/verit build cli.verit -o $(VERIT)
+	curl -fsSL $(RELEASE_URL) -o $(VERIT).bootstrap
+	chmod +x $(VERIT).bootstrap
+	$(VERIT).bootstrap build cli.verit -o $(VERIT)
+	rm $(VERIT).bootstrap
 
 # Rebuild the native binary with itself (dogfooding; needs an existing binary).
 selfhost: $(VERIT)
 	$(VERIT) build cli.verit -o $(VERIT).new
 	mv $(VERIT).new $(VERIT)
 
-test: test-py test-verit
-
-test-py:
-	$(PY) -m unittest discover -s tests
+test: test-verit
 
 # Run the verit-native test suite with the native binary.
 test-verit: $(VERIT)
