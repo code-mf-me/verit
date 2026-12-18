@@ -160,6 +160,10 @@ def _read(toks: list[str], pos: list[int]) -> dict:
             return _read_def(toks, pos)
         if head == "cond":
             return _read_cond(toks, pos)
+        if head == "match":
+            return _read_match(toks, pos)
+        if head == "match":
+            return _read_match(toks, pos)
         args = []
         while pos[0] < len(toks) and toks[pos[0]] != ")":
             args.append(_read(toks, pos))
@@ -208,6 +212,96 @@ def _read_cond(toks: list[str], pos: list[int]) -> dict:
     if not clauses:
         raise VeritError("SYNTAX", "cond expects at least one clause")
     return ast.cond(clauses)
+
+
+def _read_match(toks: list[str], pos: list[int]) -> dict:
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "incomplete match")
+    e = _read(toks, pos)
+    clauses = []
+    while pos[0] < len(toks) and toks[pos[0]] != ")":
+        if toks[pos[0]] != "(":
+            raise VeritError("SYNTAX", "match expects (case pattern body ...) clauses")
+        start = pos[0]
+        depth = 0
+        while pos[0] < len(toks):
+            if toks[pos[0]] == "(":
+                depth += 1
+            elif toks[pos[0]] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            pos[0] += 1
+        if pos[0] >= len(toks):
+            raise VeritError("SYNTAX", "missing ')' in match clause")
+        clause_toks = toks[start + 1:pos[0]]
+        pos[0] += 1
+        cp = [0]
+        pat_tok = clause_toks[cp[0]] if cp[0] < len(clause_toks) else None
+        if pat_tok == "else":
+            cp[0] += 1
+            pat = None
+        else:
+            pat = _read(clause_toks, cp)
+            if pat["kind"] not in ("num", "str", "float", "bool"):
+                raise VeritError("SYNTAX", "match pattern must be a literal or else")
+        body = []
+        while cp[0] < len(clause_toks):
+            body.append(_read(clause_toks, cp))
+        if not body:
+            raise VeritError("SYNTAX", "match clause has an empty body")
+        clauses.append([pat, ast.begin(body)])
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "missing ')' at end of match")
+    pos[0] += 1
+    if not clauses:
+        raise VeritError("SYNTAX", "match expects at least one clause")
+    return ast.match(e, clauses)
+
+
+def _read_match(toks: list[str], pos: list[int]) -> dict:
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "incomplete match")
+    e = _read(toks, pos)
+    clauses = []
+    while pos[0] < len(toks) and toks[pos[0]] != ")":
+        if toks[pos[0]] != "(":
+            raise VeritError("SYNTAX", "match expects (case pattern body ...) clauses")
+        start = pos[0]
+        depth = 0
+        while pos[0] < len(toks):
+            if toks[pos[0]] == "(":
+                depth += 1
+            elif toks[pos[0]] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            pos[0] += 1
+        if pos[0] >= len(toks):
+            raise VeritError("SYNTAX", "missing ')' in match clause")
+        clause_toks = toks[start + 1:pos[0]]
+        pos[0] += 1
+        cp = [0]
+        pat_tok = clause_toks[cp[0]] if cp[0] < len(clause_toks) else None
+        if pat_tok == "else":
+            cp[0] += 1
+            pat = None
+        else:
+            pat = _read(clause_toks, cp)
+            if pat["kind"] not in ("num", "str", "float", "bool"):
+                raise VeritError("SYNTAX", "match pattern must be a literal or else")
+        body = []
+        while cp[0] < len(clause_toks):
+            body.append(_read(clause_toks, cp))
+        if not body:
+            raise VeritError("SYNTAX", "match clause has an empty body")
+        clauses.append([pat, ast.begin(body)])
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "missing ')' at end of match")
+    pos[0] += 1
+    if not clauses:
+        raise VeritError("SYNTAX", "match expects at least one clause")
+    return ast.match(e, clauses)
 
 
 def _read_def(toks: list[str], pos: list[int]) -> dict:

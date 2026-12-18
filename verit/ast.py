@@ -56,6 +56,16 @@ def cond(clauses: list[list[dict]]) -> dict:
             "id": _id("cond", json.dumps(clauses, sort_keys=True))}
 
 
+def match(expr: dict, clauses: list[list[dict | None, dict]]) -> dict:
+    return {"kind": "match", "expr": expr, "clauses": [[pat, b] for pat, b in clauses],
+            "id": _id("match", json.dumps([expr, [[p, b] for p, b in clauses]], sort_keys=True, default=str))}
+
+
+def match(expr: dict, clauses: list[list[dict | None, dict]]) -> dict:
+    return {"kind": "match", "expr": expr, "clauses": [[pat, b] for pat, b in clauses],
+            "id": _id("match", json.dumps([expr, [[p, b] for p, b in clauses]], sort_keys=True, default=str))}
+
+
 def let(name: str, value: dict, body: dict) -> dict:
     return {"kind": "let", "name": name, "value": value, "body": body,
             "id": _id("let", name + json.dumps([value, body], sort_keys=True))}

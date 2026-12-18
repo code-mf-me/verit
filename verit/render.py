@@ -33,6 +33,12 @@ def render_expr(x: dict) -> str:
                 head = render_expr(test)
             parts.append(f'({head} {render_expr(body)})')
         return "(cond " + " ".join(parts) + ")"
+    if k == "match":
+        parts = []
+        for pat, body in x["clauses"]:
+            head = "else" if pat is None else render_expr(pat)
+            parts.append(f'({head} {render_expr(body)})')
+        return "(match " + render_expr(x["expr"]) + " " + " ".join(parts) + ")"
     if k == "let":
         return f'(let {x["name"]} {render_expr(x["value"])} {render_expr(x["body"])})'
     if k == "list":
