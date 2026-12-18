@@ -921,7 +921,9 @@ def gen_c(module: list[dict]) -> str:
     parts.append("")
     dispatch = ["static long verit_call1(const char *name, long a) {"]
     for f in module:
-        if len(f["params"]) == 1 and f.get("returns", "int") in ("int", "bool"):
+        if (len(f["params"]) == 1
+                and g.ptypes.get(f["name"], ["int"])[0] in ("int", "any")
+                and f.get("returns", "int") in ("int", "bool")):
             dispatch.append(f'    if (strcmp(name, "{f["name"]}") == 0) return {_cname(f["name"])}(a);')
     dispatch.append('    verit_fail("UNKNOWN_FN", "listMap/listFilter: unknown function", name);')
     dispatch.append("    return 0;")
