@@ -30,6 +30,14 @@ chmod +x verit-linux-x86_64
 `verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
 `check`, `ast`, and `show` work with the binary alone.
 
+To upgrade an installed Linux binary in place (checks the latest GitHub
+release, verifies SHA256, atomically replaces the running binary):
+
+```bash
+verit update           # download + install the latest release
+verit update --check   # only report whether an update is available
+```
+
 Windows x86-64: download `verit-windows-x86_64.exe` from the same release
 (cross-compiled with mingw-w64); `build`/`run` there need a Windows C toolchain.
 
