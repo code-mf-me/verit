@@ -157,7 +157,84 @@
 
 (def readCond (toks pos) (returns string) (requires true) (ensures true) (readCondR toks (+ pos 2) "[]"))
 
-(def readForm (toks pos) (returns string) (requires true) (ensures true) (let head (jstrFull (jelem toks (+ pos 1))) (if (= head "def") (readDef toks (+ pos 2)) (if (isOp head) (readBinop toks pos head) (if (= head "if") (readIf toks pos) (if (= head "let") (readLet toks pos) (if (= head "list") (readList toks pos) (if (= head "map") (readMap toks pos) (if (= head "try") (readTry toks pos) (if (= head "for") (readFor toks pos) (if (= head "fold") (readFold toks pos) (if (= head "cond") (readCond toks pos) (readApp toks pos)))))))))))))
+(def readMatchClause (toks pos) (returns string) (requires true) (ensures true)
+  (let t0 (if (< (+ pos 1) (jlen toks)) (jelem toks (+ pos 1)) "null")
+    (if (= (jstrFull t0) "else")
+      (let b (readBegin toks (+ pos 2) "")
+        (pair2 (str (readPos b)) (+ "[null," (+ (readNode b) "]"))))
+      (let p (readExpr toks (+ pos 1))
+        (let b (readBegin toks (readPos p) "")
+          (pair2 (str (readPos b)) (+ "[" (+ (readNode p) (+ "," (+ (readNode b) "]"))))))))))
+
+(def readMatchR (toks pos acc) (returns string) (requires true) (ensures true)
+  (let t (if (< pos (jlen toks)) (jelem toks pos) "null")
+    (if (= t "\")\"")
+      (pair2 (str (+ pos 1)) acc)
+      (if (= t "\"(\"")
+        (let cl (readMatchClause toks pos)
+          (readMatchR toks (readPos cl)
+            (if (= acc "[]")
+              (+ "[" (+ (readNode cl) "]"))
+              (+ "[" (+ (arrBody acc) (+ "," (+ (readNode cl) "]")))))))
+        (failc "SYNTAX" "match expects (pattern body ...) clauses")))))
+
+(def readMatch (toks pos) (returns string) (requires true) (ensures true)
+  (let e (readExpr toks (+ pos 2))
+    (let r (readMatchR toks (readPos e) "[]")
+      (pair2 (str (readPos r)) (+ "[\"match\"," (+ (readNode e) (+ "," (+ (readNode r) "]"))))))))
+
+(def typeofMatch (clauses i env fenv acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen clauses))
+    (let c (jelem clauses i)
+      (let t (if (= (jelem c 0) "null") "bool" (typeofE (jelem c 0) env fenv))
+        (typeofMatch clauses (+ i 1) env fenv (typeofB (jelem c 1) 0 env fenv))))
+    acc))
+
+(def scanMatch (clauses i env fenv types) (returns string) (requires true) (ensures true)
+  (if (< i (jlen clauses))
+    (let c (jelem clauses i)
+      (let t1 (if (= (jelem c 0) "null") types (scanApps (jelem c 0) env fenv types))
+        (scanMatch clauses (+ i 1) env fenv (scanList (jelem c 1) 0 env fenv t1))))
+    types))
+
+(def cgenMatchCmp (p et env fenv) (returns string) (requires true) (ensures true)
+  (let pv (cgenE p env fenv)
+    (if (= et "string") (+ "(strcmp(_mv, " (+ pv ") == 0)")) (+ "(_mv == " (+ pv ")")))))
+
+(def cgenMatchR (clauses i env fenv acc et) (returns string) (requires true) (ensures true)
+  (if (> i 0)
+    (let c (jelem clauses (- i 1))
+      (let b (+ "({ " (+ (cgenBeginR (jelem c 1) 0 env fenv) "; })"))
+        (let p (jelem c 0)
+          (if (= p "null")
+            (cgenMatchR clauses (- i 1) env fenv b et)
+            (cgenMatchR clauses (- i 1) env fenv (+ (cgenMatchCmp p et env fenv) (+ " ? " (+ b (+ " : " acc)))) et)))))
+    acc))
+
+(def cgenMatch (x env fenv) (returns string) (requires true) (ensures true)
+  (let et (typeofE (jelem x 1) env fenv)
+    (let cty (if (= et "string") "const char*" "long")
+      (let ev (cgenE (jelem x 1) env fenv)
+        (+ "({ " (+ cty (+ " _mv = " (+ ev (+ "; " (+ (cgenMatchR (jelem x 2) (jlen (jelem x 2)) env fenv "(verit_fail(\"NO_MATCH\", \"match: no clause matched\", \"\"), 0L)" et) "; })"))))))))))
+
+(def chkMatch (clauses i env fenv) (returns int) (requires true) (ensures true)
+  (if (< i (jlen clauses))
+    (let c (jelem clauses i)
+      (let t (if (= (jelem c 0) "null") 0 (chkExpr (jelem c 0) env fenv))
+        (if (!= t 0) 1 (let b (chkList (jelem c 1) 0 env fenv) (if (!= b 0) 1 (chkMatch clauses (+ i 1) env fenv))))))
+    0))
+
+(def renderMatchR (clauses i acc) (returns string) (requires true) (ensures true)
+  (if (< i (jlen clauses))
+    (let c (jelem clauses i)
+      (let head (if (= (jelem c 0) "null") "else" (renderE (jelem c 0)))
+        (renderMatchR clauses (+ i 1) (+ acc (+ " (" (+ head (+ " " (+ (renderList (jelem c 1) 0 "") ")"))))))))
+    acc))
+
+(def renderMatch (x) (returns string) (requires true) (ensures true)
+  (+ "(match " (+ (renderE (jelem x 1)) (+ (renderMatchR (jelem x 2) 0 "") ")"))))
+
+(def readForm (toks pos) (returns string) (requires true) (ensures true) (let head (jstrFull (jelem toks (+ pos 1))) (if (= head "def") (readDef toks (+ pos 2)) (if (isOp head) (readBinop toks pos head) (if (= head "if") (readIf toks pos) (if (= head "let") (readLet toks pos) (if (= head "list") (readList toks pos) (if (= head "map") (readMap toks pos) (if (= head "try") (readTry toks pos) (if (= head "for") (readFor toks pos) (if (= head "fold") (readFold toks pos) (if (= head "cond") (readCond toks pos) (if (= head "match") (readMatch toks pos) (readApp toks pos))))))))))))))
 
 (def readFor (toks pos) (returns string) (requires true) (ensures true)
   (let name (jstrFull (jelem toks (+ pos 2)))
@@ -346,7 +423,7 @@
             (if (or (= op "-") (or (= op "*") (= op "/")))
               (if (or (= lt "float") (= rt "float")) "float" "int")
               (if (or (= op "%") (or (= op "&") (or (= op "|") (or (= op "^") (or (= op "<<") (= op ">>")))))) "int" "bool"))))))))
- (if (= k "if") (typeofE (jelem x 2) env fenv) (if (= k "let") (let vt (typeofE (jelem x 2) env fenv) (typeofB (jelem x 3) 0 (envSet env (jstr (jelem x 1)) vt) fenv)) (if (= k "begin") (typeofB (jelem x 1) 0 env fenv) (if (= k "app") (let fn (jstr (jelem x 1)) (if (= (mapGet fenv fn) "null") (isRet fn) (jstr (mapGet fenv fn)))) (if (= k "try") (let bt (typeofE (jelem x 1) env fenv) (let ht (typeofE (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv) (if (= bt "any") ht bt))) (if (= k "for") (let lt (typeofE (jelem x 2) env fenv) (typeofB (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv)) (if (= k "fold") (let it (typeofE (jelem x 2) env fenv) (typeofB (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" it) fenv)) (if (= k "cond") (typeofCond (jelem x 1) 0 env fenv "int") "any"))))))))))))))))))
+ (if (= k "if") (typeofE (jelem x 2) env fenv) (if (= k "let") (let vt (typeofE (jelem x 2) env fenv) (typeofB (jelem x 3) 0 (envSet env (jstr (jelem x 1)) vt) fenv)) (if (= k "begin") (typeofB (jelem x 1) 0 env fenv) (if (= k "app") (let fn (jstr (jelem x 1)) (if (= (mapGet fenv fn) "null") (isRet fn) (jstr (mapGet fenv fn)))) (if (= k "try") (let bt (typeofE (jelem x 1) env fenv) (let ht (typeofE (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv) (if (= bt "any") ht bt))) (if (= k "for") (let lt (typeofE (jelem x 2) env fenv) (typeofB (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv)) (if (= k "fold") (let it (typeofE (jelem x 2) env fenv) (typeofB (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" it) fenv)) (if (= k "cond") (typeofCond (jelem x 1) 0 env fenv "int") (if (= k "match") (typeofMatch (jelem x 2) 0 env fenv "int") "any")))))))))))))))))))
 (def paramAny (params i acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen params))
     (paramAny params (+ i 1) (listPush acc (jescQ "any")))
@@ -410,7 +487,7 @@
     (if (= k "list") (scanList (jelem x 1) 0 env fenv types)
     (if (= k "map") (scanList (jelem x 1) 0 env fenv types)
     (if (= k "app") (scanApp x env fenv types)
-    (if (= k "try") (let t1 (scanApps (jelem x 1) env fenv types) (scanApps (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv t1)) (if (= k "for") (let t1 (scanApps (jelem x 2) env fenv types) (scanList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv t1)) (if (= k "fold") (let t1 (scanApps (jelem x 2) env fenv types) (scanList (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" "int") fenv t1)) (if (= k "cond") (scanCond (jelem x 1) 0 env fenv types) types)))))))))))))
+    (if (= k "try") (let t1 (scanApps (jelem x 1) env fenv types) (scanApps (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv t1)) (if (= k "for") (let t1 (scanApps (jelem x 2) env fenv types) (scanList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv t1)) (if (= k "fold") (let t1 (scanApps (jelem x 2) env fenv types) (scanList (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" "int") fenv t1)) (if (= k "cond") (scanCond (jelem x 1) 0 env fenv types) (if (= k "match") (scanMatch (jelem x 2) 0 env fenv types) types))))))))))))))
 
 (def scanCond (clauses i env fenv types) (returns string) (requires true) (ensures true)
   (if (< i (jlen clauses))
@@ -528,13 +605,14 @@
     (if (= k "if") (cgenIf x env fenv)
     (if (= k "let") (cgenLet x env fenv)
     (if (= k "begin") (+ "({ " (+ (cgenBeginR (jelem x 1) 0 env fenv) "; }"))
-    (if (= k "try") (cgenTry x env fenv) (if (= k "for") (cgenFor x env fenv) (if (= k "fold") (cgenFoldE x env fenv) (if (= k "app") (cgenApp x env fenv) (if (= k "cond") (cgenCond x env fenv)
+    (if (= k "try") (cgenTry x env fenv) (if (= k "for") (cgenFor x env fenv) (if (= k "fold") (cgenFoldE x env fenv) (if (= k "app") (cgenApp x env fenv) (if (= k "match") (cgenMatch x env fenv) (if (= k "cond") (cgenCond x env fenv)
       ""))))))))))))))
 
 
 
 
-))))
+)))))
+
 (def cgenCondR (clauses i env fenv acc) (returns string) (requires true) (ensures true)
   (if (> i 0)
     (let c (jelem clauses (- i 1))
@@ -609,7 +687,7 @@
 
 (def chkList (arr i env fenv) (returns int) (requires true) (ensures true) (if (< i (jlen arr)) (if (!= (chkExpr (jelem arr i) env fenv) 0) 1 (chkList arr (+ i 1) env fenv)) 0))
 
-(def chkExpr (x env fenv) (returns int) (requires true) (ensures true) (let k (jkind x) (if (= k "num") 0 (if (= k "float") 0 (if (= k "bool") 0 (if (= k "str") 0 (if (= k "var") (let n (jstr (jelem x 1)) (if (= (envGet env n) "any") (if (or (isB n) (= n "ret")) 0 1) 0)) (if (= k "list") (chkList (jelem x 1) 0 env fenv) (if (= k "map") (chkList (jelem x 1) 0 env fenv) (if (= k "binop") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (if (or (= (jstr (jelem x 1)) "not") (= (jstr (jelem x 1)) "~")) 0 (chkExpr (jelem x 3) env fenv)))) (if (= k "if") (let c (chkExpr (jelem x 1) env fenv) (if (!= c 0) 1 (let t (chkExpr (jelem x 2) env fenv) (if (!= t 0) 1 (chkExpr (jelem x 3) env fenv))))) (if (= k "let") (let v (chkExpr (jelem x 2) env fenv) (if (!= v 0) 1 (chkList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "int") fenv))) (if (= k "begin") (chkList (jelem x 1) 0 env fenv) (if (= k "try") (let b (chkExpr (jelem x 1) env fenv) (if (!= b 0) 1 (chkExpr (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv))) (if (= k "for") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (chkList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv))) (if (= k "fold") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (chkList (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" "int") fenv))) (if (= k "app") (let fn (jstr (jelem x 1)) (if (or (isB fn) (!= (mapGet fenv fn) "null")) (chkList (jelem x 2) 0 env fenv) 1)) (if (= k "cond") (chkCond (jelem x 1) 0 env fenv) 1))))))))))))))))))
+(def chkExpr (x env fenv) (returns int) (requires true) (ensures true) (let k (jkind x) (if (= k "num") 0 (if (= k "float") 0 (if (= k "bool") 0 (if (= k "str") 0 (if (= k "var") (let n (jstr (jelem x 1)) (if (= (envGet env n) "any") (if (or (isB n) (= n "ret")) 0 1) 0)) (if (= k "list") (chkList (jelem x 1) 0 env fenv) (if (= k "map") (chkList (jelem x 1) 0 env fenv) (if (= k "binop") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (if (or (= (jstr (jelem x 1)) "not") (= (jstr (jelem x 1)) "~")) 0 (chkExpr (jelem x 3) env fenv)))) (if (= k "if") (let c (chkExpr (jelem x 1) env fenv) (if (!= c 0) 1 (let t (chkExpr (jelem x 2) env fenv) (if (!= t 0) 1 (chkExpr (jelem x 3) env fenv))))) (if (= k "let") (let v (chkExpr (jelem x 2) env fenv) (if (!= v 0) 1 (chkList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "int") fenv))) (if (= k "begin") (chkList (jelem x 1) 0 env fenv) (if (= k "try") (let b (chkExpr (jelem x 1) env fenv) (if (!= b 0) 1 (chkExpr (jelem x 3) (envSet env (jstr (jelem x 2)) "string") fenv))) (if (= k "for") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (chkList (jelem x 3) 0 (envSet env (jstr (jelem x 1)) "string") fenv))) (if (= k "fold") (let l (chkExpr (jelem x 2) env fenv) (if (!= l 0) 1 (chkList (jelem x 4) 0 (envSet (envSet env (jstr (jelem x 1)) "string") "acc" "int") fenv))) (if (= k "app") (let fn (jstr (jelem x 1)) (if (or (isB fn) (!= (mapGet fenv fn) "null")) (chkList (jelem x 2) 0 env fenv) 1)) (if (= k "cond") (chkCond (jelem x 1) 0 env fenv) (if (= k "match") (chkMatch (jelem x 2) 0 env fenv) 1)))))))))))))))))))
 (def chkFn (f fenv) (returns int) (requires true) (ensures true) (let env (envOf (jelem f 2) 0 (map )) (let r (chkList (jelem f 3) 0 env fenv) (if (!= r 0) 1 (let e (chkList (jelem f 4) 0 env fenv) (if (!= e 0) 1 (chkList (jelem f 5) 0 env fenv)))))))
 
 (def cgenProtosR (mod i types fenv acc) (returns string) (requires true) (ensures true) (if (< i (jlen mod)) (let f (jelem mod i) (let name (jstr (jelem f 1)) (let ret (jstr (jelem f 6)) (let rt (if (= ret "any") (typeofB (jelem f 5) 0 (zipEnv name (jelem f 2) types) fenv) ret) (let retc (ctypeOf rt) (let pd (cgenParams (jelem f 2) (mapGet types name) 0 "") (let p (+ (+ (+ (+ (+ (+ "static " retc) " verit_") (cnameS name)) "(") pd) ");\n") (cgenProtosR mod (+ i 1) types fenv (+ acc p))))))))) acc))
@@ -662,6 +740,6 @@
 
 (def renderCond (x) (returns string) (requires true) (ensures true) (+ "(cond" (+ (renderCondR (jelem x 1) 0 "") ")")))
 
-(def renderE (x) (returns string) (requires true) (ensures true) (if (= x "null") "null" (let k (jkind x) (if (= k "cond") (renderCond x) (if (= k "num") (jstrFull (jelem x 1)) (if (= k "float") (jstrFull (jelem x 1)) (if (= k "bool") (jstrFull (jelem x 1)) (if (= k "str") (jescQ (jstrFull (jelem x 1))) (if (= k "var") (jstrFull (jelem x 1)) (if (= k "list") (+ (+ "(list" (renderList (jelem x 1) 0 "")) ")") (if (= k "map") (+ (+ "(map" (renderList (jelem x 1) 0 "")) ")") (if (= k "binop") (let op (jstr (jelem x 1)) (if (= op "not") (+ (+ "(not " (renderE (jelem x 2))) ")") (+ (+ (+ (+ (+ (+ "(" op) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")"))) (if (= k "if") (+ (+ (+ (+ (+ (+ "(if " (renderE (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")") (if (= k "let") (+ (+ (+ (+ (+ (+ "(let " (jstr (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderList (jelem x 3) 0 "")) ")") (if (= k "begin") (+ (+ "(begin" (renderList (jelem x 1) 0 "")) ")") (if (= k "try") (+ "(try " (+ (renderE (jelem x 1)) (+ " (catch " (+ (jstrFull (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) ")")))))) (if (= k "for") (+ "(for " (+ (jstrFull (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderList (jelem x 3) 0 "") ")")))))) (if (= k "fold") (+ "(fold " (+ (jstrFull (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) (+ " " (+ (renderList (jelem x 4) 0 "") ")")))))))) (+ (+ (+ (+ "(" (jstr (jelem x 1))) " ") (renderList (jelem x 2) 0 "")) ")")))))))))))))))
+(def renderE (x) (returns string) (requires true) (ensures true) (if (= x "null") "null" (let k (jkind x) (if (= k "cond") (renderCond x) (if (= k "match") (renderMatch x) (if (= k "num") (jstrFull (jelem x 1)) (if (= k "float") (jstrFull (jelem x 1)) (if (= k "bool") (jstrFull (jelem x 1)) (if (= k "str") (jescQ (jstrFull (jelem x 1))) (if (= k "var") (jstrFull (jelem x 1)) (if (= k "list") (+ (+ "(list" (renderList (jelem x 1) 0 "")) ")") (if (= k "map") (+ (+ "(map" (renderList (jelem x 1) 0 "")) ")") (if (= k "binop") (let op (jstr (jelem x 1)) (if (= op "not") (+ (+ "(not " (renderE (jelem x 2))) ")") (+ (+ (+ (+ (+ (+ "(" op) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")"))) (if (= k "if") (+ (+ (+ (+ (+ (+ "(if " (renderE (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderE (jelem x 3))) ")") (if (= k "let") (+ (+ (+ (+ (+ (+ "(let " (jstr (jelem x 1))) " ") (renderE (jelem x 2))) " ") (renderList (jelem x 3) 0 "")) ")") (if (= k "begin") (+ (+ "(begin" (renderList (jelem x 1) 0 "")) ")") (if (= k "try") (+ "(try " (+ (renderE (jelem x 1)) (+ " (catch " (+ (jstrFull (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) ")")))))) (if (= k "for") (+ "(for " (+ (jstrFull (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderList (jelem x 3) 0 "") ")")))))) (if (= k "fold") (+ "(fold " (+ (jstrFull (jelem x 1)) (+ " " (+ (renderE (jelem x 2)) (+ " " (+ (renderE (jelem x 3)) (+ " " (+ (renderList (jelem x 4) 0 "") ")")))))))) (+ (+ (+ (+ "(" (jstr (jelem x 1))) " ") (renderList (jelem x 2) 0 "")) ")")))))))))))))))
 
-))))
+)))))

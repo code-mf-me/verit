@@ -18,18 +18,8 @@ _HEADER = """#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#ifndef _WIN32
 #include <sys/wait.h>
-#endif
 #include <setjmp.h>
-
-static long verit_system(const char *cmd) {
-#ifdef _WIN32
-    return (long)system(cmd);
-#else
-    return (long)WEXITSTATUS(system(cmd));
-#endif
-}
 
 static jmp_buf verit_jb[16];
 static int verit_jb_sp = 0;
@@ -546,6 +536,14 @@ class _Gen:
                 self.typeof(test)
                 t = self.typeof(body)
             return t
+        if k == "match":
+            self.typeof(x["expr"])
+            t = "int"
+            for pat, body in x["clauses"]:
+                if pat is not None:
+                    self.typeof(pat)
+                t = self.typeof(body)
+            return t
         if k == "let":
             vt = self.typeof(x["value"])
             saved = dict(self.env)
@@ -671,6 +669,21 @@ class _Gen:
             for test, body in reversed(x["clauses"]):
                 out = f'({self.expr(test)} ? ({self.expr(body)}) : {out})'
             return out
+        if k == "match":
+            et = self.typeof(x["expr"])
+            ev = self.expr(x["expr"])
+            cty = "const char*" if et == "string" else "long"
+            fail = f'(verit_fail("NO_MATCH", "match: no clause matched", "{x.get("id", "")}"), 0L)'
+            out = fail
+            for pat, body in reversed(x["clauses"]):
+                bv = self.expr(body)
+                if pat is None:
+                    out = f'({bv})'
+                else:
+                    pv = self.expr(pat)
+                    cmp = f'(strcmp(_mv, {pv}) == 0)' if et == "string" else f'(_mv == {pv})'
+                    out = f'({cmp} ? ({bv}) : {out})'
+            return f'({{ {cty} _mv = {ev}; {out}; }})' 
         if k == "let":
             vt = self.typeof(x["value"])
             saved = dict(self.env)
@@ -852,7 +865,7 @@ class _Gen:
             if name == "fromCharCode":
                 return f'verit_fromCharCode({args[0]})'
             if name == "exec":
-                return f'((long)verit_system({args[0]}))'
+                return f'((long)WEXITSTATUS(system({args[0]})))'
             if name == "printErr":
                 return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
             if name == "replace":
@@ -908,9 +921,7 @@ def gen_c(module: list[dict]) -> str:
     parts.append("")
     dispatch = ["static long verit_call1(const char *name, long a) {"]
     for f in module:
-        if (len(f["params"]) == 1
-                and g.ptypes.get(f["name"], ["int"]) == ["int"]
-                and f.get("returns", "int") in ("int", "bool")):
+        if len(f["params"]) == 1 and f.get("returns", "int") in ("int", "bool"):
             dispatch.append(f'    if (strcmp(name, "{f["name"]}") == 0) return {_cname(f["name"])}(a);')
     dispatch.append('    verit_fail("UNKNOWN_FN", "listMap/listFilter: unknown function", name);')
     dispatch.append("    return 0;")

@@ -411,6 +411,35 @@ class TestVeritToolchain(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_match_values(self):
+        prog = ('(def grade (x) (returns int) (requires true) (ensures true) (match x (1 100) (2 200) (else 0))) '
+                '(def name-of (s) (returns string) (requires true) (ensures true) (match s ("alice" "Alice") (else "anon"))) '
+                '(def main () (requires true) (ensures (= ret 0)) '
+                '(print (str (grade 2))) (print (str (grade 9))) (print (name-of "alice")) (print (name-of "eve")) 0)')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "200\n0\nAlice\nanon\n")
+        finally:
+            os.unlink(path)
+
+    def test_match_no_match_runtime_error(self):
+        prog = ('(def f (x) (returns int) (requires true) (ensures true) (match x (1 5))) '
+                '(def main () (requires true) (ensures (= ret 0)) (f 2))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "NO_MATCH")
+        finally:
+            os.unlink(path)
+
 
 if __name__ == "__main__":
     unittest.main()
