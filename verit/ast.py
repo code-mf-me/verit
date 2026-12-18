@@ -51,6 +51,11 @@ def iff(cond: dict, then: dict, otherwise: dict) -> dict:
             "id": _id("if", json.dumps([cond, then, otherwise], sort_keys=True))}
 
 
+def cond(clauses: list[list[dict]]) -> dict:
+    return {"kind": "cond", "clauses": [[t, b] for t, b in clauses],
+            "id": _id("cond", json.dumps(clauses, sort_keys=True))}
+
+
 def let(name: str, value: dict, body: dict) -> dict:
     return {"kind": "let", "name": name, "value": value, "body": body,
             "id": _id("let", name + json.dumps([value, body], sort_keys=True))}

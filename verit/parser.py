@@ -158,6 +158,8 @@ def _read(toks: list[str], pos: list[int]) -> dict:
         pos[0] += 1
         if head == "def":
             return _read_def(toks, pos)
+        if head == "cond":
+            return _read_cond(toks, pos)
         args = []
         while pos[0] < len(toks) and toks[pos[0]] != ")":
             args.append(_read(toks, pos))
@@ -169,6 +171,43 @@ def _read(toks: list[str], pos: list[int]) -> dict:
         raise VeritError("SYNTAX", "unexpected ')'")
     pos[0] += 1
     return _atom(tok)
+
+
+def _read_cond(toks: list[str], pos: list[int]) -> dict:
+    clauses = []
+    while pos[0] < len(toks) and toks[pos[0]] != ")":
+        if toks[pos[0]] != "(":
+            raise VeritError("SYNTAX", "cond expects (test body ...) clauses")
+        start = pos[0]
+        depth = 0
+        while pos[0] < len(toks):
+            if toks[pos[0]] == "(":
+                depth += 1
+            elif toks[pos[0]] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            pos[0] += 1
+        if pos[0] >= len(toks):
+            raise VeritError("SYNTAX", "missing ')' in cond clause")
+        clause_toks = toks[start + 1:pos[0]]
+        pos[0] += 1
+        cp = [0]
+        test = _read(clause_toks, cp)
+        if test["kind"] == "var" and test["name"] == "else":
+            test = ast.boolean(True)
+        body = []
+        while cp[0] < len(clause_toks):
+            body.append(_read(clause_toks, cp))
+        if not body:
+            raise VeritError("SYNTAX", "cond clause has an empty body")
+        clauses.append([test, ast.begin(body)])
+    if pos[0] >= len(toks):
+        raise VeritError("SYNTAX", "missing ')' at end of cond")
+    pos[0] += 1
+    if not clauses:
+        raise VeritError("SYNTAX", "cond expects at least one clause")
+    return ast.cond(clauses)
 
 
 def _read_def(toks: list[str], pos: list[int]) -> dict:

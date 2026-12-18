@@ -74,6 +74,14 @@ class Interp:
             if not isinstance(c, bool):
                 raise RuntimeFailure(VeritError("TYPE_MISMATCH", "if condition must be bool", node=x["cond"].get("id")))
             return self.eval_expr(x["then"] if c else x["otherwise"], env)
+        if k == "cond":
+            for test, body in x["clauses"]:
+                c = self.eval_expr(test, env)
+                if not isinstance(c, bool):
+                    raise RuntimeFailure(VeritError("TYPE_MISMATCH", "cond test must be bool", node=test.get("id")))
+                if c:
+                    return self.eval_expr(body, env)
+            raise RuntimeFailure(VeritError("NO_MATCH", "cond: no clause matched", node=x.get("id")))
         if k == "let":
             v = self.eval_expr(x["value"], env)
             return self.eval_expr(x["body"], env | {x["name"]: v})

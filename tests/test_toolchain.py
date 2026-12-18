@@ -369,6 +369,48 @@ class TestVeritToolchain(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SKIP fact", r.stdout)
 
+    def test_cond_branches(self):
+        prog = ('(def classify (x) (returns int) (requires true) (ensures true) '
+                '(cond ((< x 0) (- 0 1)) ((= x 0) 0) (else 1))) '
+                '(def main () (requires true) (ensures (= ret 0)) '
+                '(print (str (classify (- 0 5)))) (print (str (classify 0))) (print (str (classify 7))) 0)')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "-1\n0\n1\n")
+        finally:
+            os.unlink(path)
+
+    def test_cond_no_match_runtime_error(self):
+        prog = ('(def f (x) (returns int) (requires true) (ensures true) (cond ((< x 0) 1))) '
+                '(def main () (requires true) (ensures (= ret 0)) (f 5))')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("run", path)
+            self.assertEqual(r.returncode, 1)
+            err = json.loads(r.stderr.strip().splitlines()[0])
+            self.assertEqual(err["code"], "NO_MATCH")
+        finally:
+            os.unlink(path)
+
+    def test_cond_branch_type_mismatch_rejected(self):
+        prog = ('(def f (x) (returns int) (requires true) (ensures true) (cond ((< x 0) 1) (else "s"))) '
+                '(def main () (requires true) (ensures (= ret 0)) 0)')
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            r = run_verit("check", path)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("TYPE_MISMATCH", r.stderr)
+        finally:
+            os.unlink(path)
+
 
 if __name__ == "__main__":
     unittest.main()
