@@ -1,4 +1,4 @@
-"""verit CLI: check | build | run | ast | show.
+"""verit CLI: check | build | run | ast | show | prove.
 
   verit check <file.verit>            parse + static check, structured errors
   verit ast   <file.verit>            print canonical JSON AST
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="verit", description="Verit language toolchain (Linux)")
     ap.add_argument("--version", action="version", version=f"verit {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("check", "ast", "show", "run"):
+    for name in ("check", "ast", "show", "run", "prove"):
         p = sub.add_parser(name)
         p.add_argument("file")
     p = sub.add_parser("build")
@@ -77,6 +77,28 @@ def main(argv: list[str] | None = None) -> int:
         except VeritError as e:
             return _fail(e)
         return 0
+    if args.cmd == "prove":
+        errors = check_module(fn)
+        if errors:
+            for e in errors:
+                print(json.dumps(e, sort_keys=True), file=sys.stderr)
+            return 1
+        from .prove import prove_module
+        try:
+            results = prove_module(fn)
+        except VeritError as e:
+            return _fail(e)
+        bad = 0
+        for r in results:
+            if r["status"] == "proven":
+                print(f"PROVEN {r['name']}")
+            elif r["status"] == "counterexample":
+                bad += 1
+                print(json.dumps({"code": "ENSURES_FAIL", "message": f"contract of {r['name']} violated",
+                                  "counterexample": r["detail"]}, sort_keys=True), file=sys.stderr)
+            else:
+                print(f"SKIP {r['name']} ({r.get('detail', '')})")
+        return 1 if bad else 0
     if args.cmd == "run":
         errors = check_module(fn)
         if errors:
