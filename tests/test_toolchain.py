@@ -337,6 +337,38 @@ class TestVeritToolchain(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout, "42\n")
 
+    def _prove(self, prog):
+        with tempfile.NamedTemporaryFile("w", suffix=".verit", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        try:
+            return run_verit("prove", path)
+        finally:
+            os.unlink(path)
+
+    @unittest.skipUnless(__import__("verit.prove", fromlist=["HAVE_Z3"]).HAVE_Z3, "z3 not installed")
+    def test_prove_valid_contract(self):
+        r = self._prove('(def double (x) (returns int) (requires (>= x 0)) (ensures (= ret (* 2 x))) (* x 2))\n'
+                        '(def main () (requires true) (ensures (= ret 0)) 0)\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("PROVEN double", r.stdout)
+
+    @unittest.skipUnless(__import__("verit.prove", fromlist=["HAVE_Z3"]).HAVE_Z3, "z3 not installed")
+    def test_prove_counterexample(self):
+        r = self._prove('(def clamp (x) (returns int) (requires true) (ensures (and (>= ret 0) (<= ret 10))) (if (< x 0) 0 x))\n'
+                        '(def main () (requires true) (ensures (= ret 0)) 0)\n')
+        self.assertEqual(r.returncode, 1)
+        err = json.loads(r.stderr.strip().splitlines()[0])
+        self.assertEqual(err["code"], "ENSURES_FAIL")
+        self.assertEqual(err["counterexample"], {"x": 11})
+
+    @unittest.skipUnless(__import__("verit.prove", fromlist=["HAVE_Z3"]).HAVE_Z3, "z3 not installed")
+    def test_prove_recursive_falls_back(self):
+        r = self._prove('(def fact (n) (returns int) (requires (>= n 0)) (ensures (> ret 0)) (if (< n 2) 1 (* n (fact (- n 1)))))\n'
+                        '(def main () (requires true) (ensures (= ret 0)) 0)\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SKIP fact", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
