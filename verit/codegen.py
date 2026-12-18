@@ -18,8 +18,18 @@ _HEADER = """#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <setjmp.h>
+
+static long verit_system(const char *cmd) {
+#ifdef _WIN32
+    return (long)system(cmd);
+#else
+    return (long)WEXITSTATUS(system(cmd));
+#endif
+}
 
 static jmp_buf verit_jb[16];
 static int verit_jb_sp = 0;
@@ -842,7 +852,7 @@ class _Gen:
             if name == "fromCharCode":
                 return f'verit_fromCharCode({args[0]})'
             if name == "exec":
-                return f'((long)WEXITSTATUS(system({args[0]})))'
+                return f'((long)verit_system({args[0]}))'
             if name == "printErr":
                 return f'(fprintf(stderr, "%s\\n", {args[0]}), 0L)' 
             if name == "replace":
