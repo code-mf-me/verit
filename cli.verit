@@ -857,7 +857,7 @@
       (if (not (= z1 0)) (doUpdateFail "NET_ERROR" "cannot query latest release")
         (let j (readFile "/tmp/verit-update/rel.json")
           (let tag (jsonStrField j "tag_name")
-            (let cur "0.1.1"
+            (let cur "0.1.2"
               (let z2 (print (+ (+ "current: verit " cur) (+ "   latest: " tag)))
                 (if (= (verCmp (verNum tag) cur) 1)
                   (if (= flag "--check")
@@ -865,7 +865,7 @@
                     (doUpdateInstall tag))
                   (print "up to date"))))))))))
 
-(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print "verit 0.1.1") (if (= cmd "update") (doUpdate (if (< 2 (argCount)) (arg 2) "")) (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (loadFile file (list)) (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "prove") (doRun mod file) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage))))))))))))))))))))
+(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print "verit 0.1.2") (if (= cmd "update") (doUpdate (if (< 2 (argCount)) (arg 2) "")) (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (loadFile file (list)) (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "prove") (doRun mod file) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage))))))))))))))))))))
 
 (def readList (toks pos) (returns string) (requires true) (ensures true) (let args (readBegin toks (+ pos 2) "") (pair2 (str (readPos args)) (+ (+ "[\"list\"," (readNode args)) "]"))))
 
