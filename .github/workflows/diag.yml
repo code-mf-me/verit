@@ -1,0 +1,28 @@
+name: diag
+
+on:
+  push:
+    branches:
+      - vibe/diag-emit-e6f98a
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emit cli.verit with release binary
+        run: |
+          mkdir -p dist
+          curl -fsSL https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64 -o dist/verit.bootstrap
+          chmod +x dist/verit.bootstrap
+          dist/verit.bootstrap emit cli.verit -o dist/verit.c || echo "emit rc=$?"
+          ls -la dist/
+      - name: Upload emitted C
+        uses: actions/upload-artifact@v4
+        with:
+          name: emitted-c
+          path: dist/verit.c
+          if-no-files-found: warn
