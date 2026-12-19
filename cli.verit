@@ -830,7 +830,7 @@
 
 (def smtParamsFloat (ps ptl i) (returns bool) (requires true) (ensures true) (if (< i (jlen ps)) (if (= (jstr (jelem ptl i)) "float") true (smtParamsFloat ps ptl (+ i 1))) false))
 
-(def smtParamsBad (ps ptl i) (returns bool) (requires true) (ensures true) (if (< i (jlen ps)) (if (or (= (jstr (jelem ptl i)) "int") (= (jstr (jelem ptl i)) "float")) (smtParamsBad ps ptl (+ i 1)) true) false))
+(def smtParamsBad (ps ptl i) (returns bool) (requires true) (ensures true) (if (< i (jlen ps)) (if (or (= (jstr (jelem ptl i)) "int") (or (= (jstr (jelem ptl i)) "float") (= (jstr (jelem ptl i)) "any"))) (smtParamsBad ps ptl (+ i 1)) true) false))
 
 (def smtDecls (ps ptl i acc) (returns string) (requires true) (ensures true) (if (< i (jlen ps)) (smtDecls ps ptl (+ i 1) (+ acc (+ "(declare-fun " (+ (jstr (jelem (jelem ps i) 1)) (+ " () " (+ (smtSort (jstr (jelem ptl i))) ")\n")))))) acc))
 
