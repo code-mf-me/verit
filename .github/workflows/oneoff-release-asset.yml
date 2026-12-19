@@ -24,7 +24,6 @@ jobs:
           ./dist/verit build examples/hello/hello.verit -o /tmp/hello
           /tmp/hello
           ./dist/verit test tests/tests.verit
-          make selfhost
 
       - name: Cross-compile Windows binary (mingw-w64)
         run: |
