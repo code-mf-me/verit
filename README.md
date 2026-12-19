@@ -75,7 +75,7 @@ run verit programs with `verit build prog.verit -o prog`.
 - values: ints, bools, strings, floats (C `double`; `3.14`-style literals, int promotes to float in arithmetic/comparisons; `%` stays int-only)
 - arithmetic `(+ - * / %)` and bitwise `(& | ^ ~ << >>)` (int-only; shifts with negative count fail with `BAD_ARG`) (integer division truncates toward zero; `/ 0` and `% 0` fail with `DIV_ZERO`), comparisons, `(and or not)` (both short-circuit: the right operand is only evaluated when needed — the interp skips it and codegen emits C `&&`/`||`), `(if c t e)`, multi-way `(cond (test body ...) ... (else body ...))` (first matching clause wins; no match without `else` fails with `NO_MATCH`), `(let x v body ...)`, value matching `(match expr (pattern body ...) ... (else body ...))` (int/string/bool literals; no match without `else` fails with `NO_MATCH`), early exit `(return expr)` from a def, and `(when c body ...)` / `(unless c body ...)` sugar
 - recursion by function name
-- effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
+- effects: `print`, `readLine`, `readFile`, `writeFile`, `appendFile`, `fileExists`, `deleteFile`, `readDir` (sorted entry names as a list, fails `IO_ERROR` on a missing directory), `getEnv` (returns `null` when unset), `exit(code)`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
 - numeric builtins: `abs`, `min`, `max`, `gcd`, `pow` (int, truncating; `pow` with negative exponent fails with `BAD_ARG`)
 - float builtins: `parseFloat`, `floor`, `ceil`, `round`, `sqrt` (float in/out); `str` formats floats with `%g`
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
@@ -89,7 +89,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (107 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (146 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
