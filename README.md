@@ -94,3 +94,7 @@ make test-verit    # verit-native suite: dist/verit test tests/tests.verit (107 
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
 not for tests of this code.)
+
+## License
+
+MIT — see [LICENSE](LICENSE).
