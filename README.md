@@ -27,6 +27,12 @@ chmod +x verit-linux-x86_64
 ./verit-linux-x86_64 --version
 ```
 
+To refresh an installed binary to the latest release later:
+
+```bash
+./verit-linux-x86_64 --update   # downloads the latest release and replaces itself
+```
+
 `verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
 `check`, `ast`, and `show` work with the binary alone.
 
@@ -90,7 +96,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (182 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (185 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
