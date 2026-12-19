@@ -781,16 +781,17 @@
 
 (def hasMainR (mod i) (returns int) (requires true) (ensures true) (if (< i (jlen mod)) (if (= (jstr (jelem (jelem mod i) 1)) "main") 1 (hasMainR mod (+ i 1))) 0))
 
-(def cgenDispatchR (mod i acc) (returns string) (requires true) (ensures true)
+(def cgenDispatchR (mod i types acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen mod))
     (let f (jelem mod i)
     (let nm (jstr (jelem f 1))
     (let ps (jelem f 2)
     (let ret (jstr (jelem f 6))
-      (cgenDispatchR mod (+ i 1)
-        (if (and (= (jlen ps) 1) (or (= ret "int") (= ret "bool")))
+    (let pt (jstr (jelem (mapGet types nm) 0))
+      (cgenDispatchR mod (+ i 1) types
+        (if (and (= (jlen ps) 1) (and (and (!= pt "string") (and (!= pt "float") (and (!= pt "list") (!= pt "map")))) (or (= ret "int") (= ret "bool"))))
           (+ acc (+ "  if (strcmp(name, \"" (+ nm (+ "\") == 0) return " (+ (+ "verit_" (cnameS nm)) "(a);\n")))))
-          acc))))))
+          acc)))))))
     acc))
 
 (def cgenWhile (x env fenv) (returns string) (requires true) (ensures true) (+ "({ long verit_while_r = 0; while (" (+ (cgenE (jelem x 1) env fenv) (+ ") { " (+ (cgenBeginR (jelem x 2) 0 env fenv) "; } verit_while_r; })")))))
@@ -801,7 +802,7 @@
   (let fenv (fenvBuild mod)
   (let types (infer mod)
   (let protos (cgenProtosR mod 0 types fenv "")
-  (let disp (+ "static long verit_call1(const char *name, long a) {\n" (+ (cgenDispatchR mod 0 "") "  verit_fail(\"UNKNOWN_FN\", \"listMap/listFilter: unknown function\", name);\n  return 0;\n}\n"))
+  (let disp (+ "static long verit_call1(const char *name, long a) {\n" (+ (cgenDispatchR mod 0 types "") "  verit_fail(\"UNKNOWN_FN\", \"listMap/listFilter: unknown function\", name);\n  return 0;\n}\n"))
   (let lams (cgenAllLamsR mod 0 types fenv "")
   (let fns (cgenFnsR mod 0 types fenv "")
   (let mainw (if (= (hasMainR mod 0) 1) "int main(int argc, char **argv) {\n  verit_argc_g = argc;\n  verit_argv_g = argv;\n  return (int)verit_main();\n}\n" "")
