@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Bootstrap: download the latest release binary, then use it to build
+      # cli.verit (the toolchain written in verit, self-hosted).
+      - name: Build native binary
+        run: make
+
+      - name: Run verit-native test suite
+        run: make test-verit
