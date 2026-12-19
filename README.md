@@ -30,14 +30,6 @@ chmod +x verit-linux-x86_64
 `verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
 `check`, `ast`, and `show` work with the binary alone.
 
-To upgrade an installed Linux binary in place (checks the latest GitHub
-release, verifies SHA256, atomically replaces the running binary):
-
-```bash
-verit update           # download + install the latest release
-verit update --check   # only report whether an update is available
-```
-
 Windows x86-64: download `verit-windows-x86_64.exe` from the same release
 (cross-compiled with mingw-w64); `build`/`run` there need a Windows C toolchain.
 
@@ -81,7 +73,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```
 
 - values: ints, bools, strings, floats (C `double`; `3.14`-style literals, int promotes to float in arithmetic/comparisons; `%` stays int-only)
-- arithmetic `(+ - * / %)` and bitwise `(& | ^ ~ << >>)` (int-only; shifts with negative count fail with `BAD_ARG`) (integer division truncates toward zero; `/ 0` and `% 0` fail with `DIV_ZERO`), comparisons, `(and or not)` (both short-circuit: the right operand is only evaluated when needed — the interp skips it and codegen emits C `&&`/`||`), `(if c t e)`, multi-way `(cond (test body ...) ... (else body ...))` (first matching clause wins; no match without `else` fails with `NO_MATCH`), `(let x v body ...)`, value matching `(match expr (pattern body ...) ... (else body ...))` (int/string/bool literals; no match without `else` fails with `NO_MATCH`)
+- arithmetic `(+ - * / %)` and bitwise `(& | ^ ~ << >>)` (int-only; shifts with negative count fail with `BAD_ARG`) (integer division truncates toward zero; `/ 0` and `% 0` fail with `DIV_ZERO`), comparisons, `(and or not)` (both short-circuit: the right operand is only evaluated when needed — the interp skips it and codegen emits C `&&`/`||`), `(if c t e)`, multi-way `(cond (test body ...) ... (else body ...))` (first matching clause wins; no match without `else` fails with `NO_MATCH`), `(let x v body ...)`, value matching `(match expr (pattern body ...) ... (else body ...))` (int/string/bool literals; no match without `else` fails with `NO_MATCH`), early exit `(return expr)` from a def, and `(when c body ...)` / `(unless c body ...)` sugar
 - recursion by function name
 - effects: `print`, `readLine`, `readFile`, `writeFile`; string builtins `len`, `at`, `str`, `trim`, `toUpper`, `toLower`, `contains`, `parseInt`
 - numeric builtins: `abs`, `min`, `max`, `gcd`, `pow` (int, truncating; `pow` with negative exponent fails with `BAD_ARG`)
