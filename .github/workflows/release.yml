@@ -24,6 +24,7 @@ jobs:
           ./dist/verit --version
           ./dist/verit build examples/hello/hello.verit -o /tmp/hello
           /tmp/hello
+          sudo apt-get update && sudo apt-get install -y z3
           make test-verit
 
       - name: Cross-compile Windows binary (mingw-w64)
