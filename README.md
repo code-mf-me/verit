@@ -81,7 +81,7 @@ run verit programs with `verit build prog.verit -o prog`.
 - string formatting/transforms: `(format "{0}..." (list a b ...))` substitutes `{i}` with the i-th list element (strings unquoted); `(repeat s n)`, `(padStart s n pad)` / `(padEnd s n pad)` (pad repeated/truncated to reach length `n`), `(toHex n)` / `(toOct n)` / `(toBin n)` (lowercase digits, `-` sign for negatives)
 - contracts: `(requires ...)` / `(ensures ...)` with `ret` = return value
 - list iteration: `(for x list body ...)` binds each element (as a JSON string) and returns the last body value (`0` for empty lists); `(fold x init list body ...)` threads an `acc` accumulator; `(listMap "fn" list)` / `(listFilter "fn" list)` apply a 1-arg int/bool function by name; list ops: `(reverse l)`, `(sort l)` (int asc), `(concat a b)`, `(take n l)`, `(drop n l)`, and `indexOf`/`contains` work on lists (exact element match, `-1`/`0` when absent) as well as strings; map ops: `(keys m)` / `(values m)` return lists; loops: `(while c body ...)` and `(repeat n body ...)` (both evaluate to `0`) with `(break)` / `(continue)` inside loop bodies; first-class functions: `(fn (x) body)` creates a 1-arg int->int/bool lambda (no closures over outer vars), `(call f arg)` invokes it, and `listMap`/`listFilter` also accept a lambda value directly
-- recoverable errors: `(try e (catch err body))` catches runtime failures (e.g. `DIV_ZERO`, `IO_ERROR`) and binds `err` to the error code string; body and handler must have the same type
+- recoverable errors: `(try e (catch err body) (finally body ...))` catches runtime failures (e.g. `DIV_ZERO`, `IO_ERROR`) and binds `err` to the error code string; the optional `finally` body runs after the body or handler completes, and also runs (before the error propagates) when the handler itself fails; `errMsg` returns the human-readable message of the caught error; body and handler must have the same type
 - symbolic contracts: `verit prove <file.verit>` (Python toolchain, needs `z3-solver`) checks each non-recursive int/bool def with Z3 — `PROVEN` if no input satisfying `requires` violates `ensures`, otherwise a `COUNTEREXAMPLE` with a model; recursive/effectful defs are `SKIP`ped and stay runtime-checked. The self-hosted binary's `prove` falls back to a runtime `run`.
 - modules: a top-level `(import "path.verit")` form loads another file (resolved relative to the importing file, `/`-absolute paths allowed); imported defs are merged before local defs; a circular import fails with `IMPORT_CYCLE`, a missing file with `IO_ERROR`, and an imported module must not define `main` (`BAD_IMPORT`)
 
@@ -90,7 +90,7 @@ run verit programs with `verit build prog.verit -o prog`.
 ```bash
 make test          # both suites below
 make test-py       # Python unittest suite (tests the Python toolchain)
-make test-verit    # verit-native suite: dist/verit test tests/tests.verit (171 checks)
+make test-verit    # verit-native suite: dist/verit test tests/tests.verit (178 checks)
 ```
 
 (`code-mf-me/veritlang-test` is reserved for experiment/evaluation harnesses,
