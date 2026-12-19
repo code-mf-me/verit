@@ -20,5 +20,8 @@ jobs:
       - name: Build native binary
         run: make
 
+      - name: Install Z3 (for verit prove)
+        run: sudo apt-get update && sudo apt-get install -y z3
+
       - name: Run verit-native test suite
         run: make test-verit
