@@ -238,7 +238,7 @@
 (def arrBody (arr) (returns string) (requires true) (ensures true) (substr arr 1 (- (size arr) 2)))
 (def arrCat (a b) (returns string) (requires true) (ensures true)
   (if (= (size a) 0) b (if (= a "[]") b (if (= b "[]") a (+ "[" (+ (arrBody a) (+ "," (+ (arrBody b) "]"))))))))
-(def loadMod (full stack done) (returns string) (requires true) (ensures true) (if (inList full done 0) (pair2 "[]" done) (if (inList full stack 0) (let z (failc "IMPORT_CYCLE" (+ "circular import: " full)) (pair2 "[]" done)) (let src (readFile full) (let toks (tokenize src 0 "") (let pr (scanImports toks 0 (list) (list) (list)) (let r (loadImps (jelem pr 0) 0 (dirOf full) (listPush stack (jescQ full)) (listPush done (jescQ full)) "[]") (pair2 (arrCat (jelem r 0) (parseModule (jelem pr 2) 0 "")) (jelem r 1)))))))))
+(def loadMod (full stack done) (returns string) (requires true) (ensures true) (if (inList full stack 0) (let q (fromCharCode 34) (let aa (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ "[[" q) "fun") q) ",") q) "verit_import_error") q) ",[],[],[],[],") (jescQ (+ "circular import: " full))) "]") (pair2 aa done))) (if (inList full done 0) (pair2 "[]" done) (let src2 (readFile full) (let toks (tokenize src2 0 "") (let pr (scanImports toks 0 (list) (list) (list)) (let r (loadImps (jelem pr 0) 0 (dirOf full) (listPush stack (jescQ full)) (listPush done (jescQ full)) "[]") (pair2 (arrCat (jelem r 0) (parseModule (jelem pr 2) 0 "")) (jelem r 1)))))))))
 
 (def loadImps (paths i base stack done acc) (returns string) (requires true) (ensures true) (if (< i (jlen paths)) (let p (jstr (jstr (jelem paths i))) (let full (resolvePath base p) (let r (loadMod full stack done) (loadImps paths (+ i 1) base stack (jelem r 1) (arrCat acc (jelem r 0)))))) (pair2 acc done)))
 

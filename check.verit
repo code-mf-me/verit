@@ -1,5 +1,6 @@
 (import "render.verit")
-(check-provide checkExports checkModR ctypeOf envGet envSet fenvBuild infer typeofB typeofE vname zipEnv)
+(def impErr (mod i) (returns int) (requires true) (ensures true) (if (< i (jlen mod)) (let d (jelem mod i) (if (= (jkind d) "fun") (if (= (jstr (jelem d 1)) "verit_import_error") (let z (printErr (+ "IMPORT_CYCLE: " (jstr (jelem d 6)))) 1) (impErr mod (+ i 1))) (impErr mod (+ i 1)))) 0))
+(check-provide checkExports checkModR ctypeOf envGet envSet fenvBuild infer typeofB typeofE vname zipEnv impErr)
 (def typeofMatch (clauses i env fenv acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen clauses))
     (let c (jelem clauses i)
