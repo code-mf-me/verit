@@ -1,5 +1,6 @@
 VERIT := dist/verit
 RELEASE_URL := https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64
+FALLBACK_URL := https://github.com/code-mf-me/verit/releases/download/v0.1.3/verit-linux-x86_64
 
 .PHONY: all selfhost test examples clean windows
 
@@ -9,7 +10,7 @@ all: $(VERIT)
 # After this, dist/verit is self-hosted and rebuilds itself from cli.verit.
 $(VERIT): cli.verit
 	mkdir -p dist
-	curl -fsSL $(RELEASE_URL) -o $(VERIT).bootstrap
+	curl -fsSL $(RELEASE_URL) -o $(VERIT).bootstrap || curl -fsSL $(FALLBACK_URL) -o $(VERIT).bootstrap
 	chmod +x $(VERIT).bootstrap
 	$(VERIT).bootstrap build cli.verit -o $(VERIT)
 	rm $(VERIT).bootstrap
