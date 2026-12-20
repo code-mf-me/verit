@@ -1,7 +1,3 @@
-(import "reader.verit")
-(import "render.verit")
-(import "check.verit")
-(import "cgen.verit")
 (import "prove.verit")
 (def veritVersion () (returns string) (requires true) (ensures true) "verit 0.1.4")
 (def doUpdate () (returns int) (requires true) (ensures true) (let r1 (exec "curl -fsSL ${VERIT_UPDATE_URL:-https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64} -o /tmp/verit-selfupdate") (if (= r1 0) (let r2 (exec "chmod +x /tmp/verit-selfupdate") (if (= r2 0) (let r3 (exec "/tmp/verit-selfupdate --version > /tmp/verit-selfupdate.ver 2>&1") (if (= r3 0) (let newv (trim (readFile "/tmp/verit-selfupdate.ver")) (if (= newv (veritVersion)) (let z (print (+ (veritVersion) " - already up to date")) (exec "rm -f /tmp/verit-selfupdate")) (let r4 (exec "mv /tmp/verit-selfupdate $(readlink -f /proc/$PPID/exe)") (if (= r4 0) (let z (print (+ "updated to " newv)) 0) (let z (printErr "self-update failed: cannot replace running binary") 1))))) (let z (printErr "self-update failed: downloaded binary unusable") 1))) (let z (printErr "self-update failed: chmod") 1))) (let z (printErr "self-update failed: download") 1))))

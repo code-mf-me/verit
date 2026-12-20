@@ -1,4 +1,3 @@
-(import "reader.verit")
 (import "check.verit")
 (cgen-provide cgenModule)
 (def cgenMatchCmp (p et env fenv) (returns string) (requires true) (ensures true)
@@ -127,10 +126,6 @@
     (if (= k "begin") (+ "({ " (+ (cgenBeginR (jelem x 1) 0 env fenv) "; })"))
     (if (= k "try") (cgenTry x env fenv) (if (= k "for") (cgenFor x env fenv) (if (= k "fold") (cgenFoldE x env fenv) (if (= k "app") (cgenApp x env fenv) (if (= k "return") (+ "({ return (" (+ (cgenE (jelem x 1) env fenv) "); 0; })")) (if (= k "match") (cgenMatch x env fenv) (if (= k "cond") (cgenCond x env fenv)
       (if (= k "while") (cgenWhile x env fenv) (if (= k "repeat") (cgenRepeat x env fenv) (if (= k "break") "({ break; 0; })" (if (= k "continue") "({ continue; 0; })" ""))))))))))))))))))
-
-
-
-
 ))))))))
 (def cgenCondR (clauses i env fenv acc) (returns string) (requires true) (ensures true)
   (if (> i 0)

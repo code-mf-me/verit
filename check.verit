@@ -1,4 +1,3 @@
-(import "reader.verit")
 (import "render.verit")
 (check-provide checkExports checkModR ctypeOf envGet envSet fenvBuild infer typeofB typeofE vname zipEnv)
 (def typeofMatch (clauses i env fenv acc) (returns string) (requires true) (ensures true)

@@ -1,5 +1,4 @@
-(import "reader.verit")
-(import "check.verit")
+(import "cgen.verit")
 (prove-provide doProve)
 (def smtSort (t) (returns string) (requires true) (ensures true) (if (= t "float") "Real" "Int"))
 (def smtLit (t isReal) (returns string) (requires true) (ensures true) (if isReal (if (contains t ".") t (+ t ".0")) t))
