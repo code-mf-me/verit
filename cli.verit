@@ -838,6 +838,19 @@
 
 (def veritVersion () (returns string) (requires true) (ensures true) "verit 0.1.4")
 (def doUpdate () (returns int) (requires true) (ensures true) (let r1 (exec "curl -fsSL ${VERIT_UPDATE_URL:-https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64} -o /tmp/verit-selfupdate") (if (= r1 0) (let r2 (exec "chmod +x /tmp/verit-selfupdate") (if (= r2 0) (let r3 (exec "/tmp/verit-selfupdate --version > /tmp/verit-selfupdate.ver 2>&1") (if (= r3 0) (let newv (trim (readFile "/tmp/verit-selfupdate.ver")) (if (= newv (veritVersion)) (let z (print (+ (veritVersion) " - already up to date")) (exec "rm -f /tmp/verit-selfupdate")) (let r4 (exec "mv /tmp/verit-selfupdate $(readlink -f /proc/$PPID/exe)") (if (= r4 0) (let z (print (+ "updated to " newv)) 0) (let z (printErr "self-update failed: cannot replace running binary") 1))))) (let z (printErr "self-update failed: downloaded binary unusable") 1))) (let z (printErr "self-update failed: chmod") 1))) (let z (printErr "self-update failed: download") 1))))
+(def docLastSlash (s i) (returns int) (requires true) (ensures true) (if (> i 0) (if (= (charCodeAt s (- i 1)) 47) i (docLastSlash s (- i 1))) 0))
+(def docStripExt (p) (returns string) (requires true) (ensures true) (if (and (>= (size p) 6) (= (substr p (- (size p) 6) 6) ".verit")) (substr p 0 (- (size p) 6)) p))
+(def docBase (p) (returns string) (requires true) (ensures true) (let k (docLastSlash p (size p)) (substr p k (- (size p) k))))
+(def docModId (p) (returns string) (requires true) (ensures true) (docStripExt (docBase p)))
+(def docJoinE (arr i first) (returns string) (requires true) (ensures true) (if (< i (jlen arr)) (docJoinE arr (+ i 1) (+ (if first "" " ") (renderE (jelem arr i)))) ""))
+(def docParams (ps i acc) (returns string) (requires true) (ensures true) (if (< i (jlen ps)) (docParams ps (+ i 1) (+ (if acc acc "") (jstr (jelem (jelem ps i) 1)))) (+ "(" (+ acc ")"))))
+(def docReqEns (name arr) (returns string) (requires true) (ensures true) (if (= (jlen arr) 0) (+ "(" (+ name " true)")) (+ "(" (+ name (+ " " (+ (docJoinE arr 0 true) ")"))))))
+(def docLine (f) (returns string) (requires true) (ensures true) (+ (+ "(def " (+ (jstr (jelem f 1)) (+ " " (docParams (jelem f 2) 0 "")))) (+ " (returns " (+ (jstr (jelem f 6)) (+ ") " (+ (docReqEns "requires" (jelem f 3)) (+ " " (+ (docReqEns "ensures" (jelem f 4)) ")"))))))))
+(def docDefsR (mod i) (returns int) (requires true) (ensures true) (if (< i (jlen mod)) (if (= (jkind (jelem mod i)) "fun") (let z (print (docLine (jelem mod i))) (docDefsR mod (+ i 1))) (docDefsR mod (+ i 1))) 0))
+(def docModR (paths i base stack) (returns int) (requires true) (ensures true) (if (< i (jlen paths)) (let p (jstr (jstr (jelem paths i))) (let z (doDocMod (resolvePath base p) stack) (docModR paths (+ i 1) base stack))) 0))
+(def doDocMod (full stack) (returns int) (requires true) (ensures true) (if (inList full stack 0) (failc "IMPORT_CYCLE" (+ "circular import: " full)) (let src (readFile full) (let toks (tokenize src 0 "") (let pr (scanImports toks 0 (list) (list)) (let z (docModR (jelem pr 0) 0 (dirOf full) (listPush stack (jescQ full))) (let zh (print (+ "; module " (+ (docModId full) (+ " - " full)))) (docDefsR (parseModule (jelem pr 1) 0 "") 0))))))))
+(def doDoc (file) (returns int) (requires true) (ensures true) (if (= file "") 1 (doDocMod file (list))))
+
 (def cgenModule (mod) (returns string) (requires true) (ensures true)
   (let fenv (fenvBuild mod)
   (let types (infer mod)
@@ -859,9 +872,9 @@
 
 (def doRun (mod file) (returns int) (requires true) (ensures true) (let b (doBuild mod file "/tmp/verit-run-bin") (if (= b 0) (exec "/tmp/verit-run-bin") 1)))
 
-(def doUsage () (returns int) (requires true) (ensures true) (let z (printErr "usage: verit <tok|ast|show|check|build|prove|run|test|emit> <file> [-o out] | verit --update") 2))
+(def doUsage () (returns int) (requires true) (ensures true) (let z (printErr "usage: verit <tok|ast|show|doc|check|build|prove|run|test|emit> <file> [-o out] | verit --update") 2))
 
-(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print (veritVersion)) (if (= cmd "--update") (doUpdate) (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (loadFile file (list)) (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "prove") (doProve mod file) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage))))))))))))))))))))
+(def main () (returns int) (requires true) (ensures true) (if (< (argCount) 1) (doUsage) (let cmd (arg 0) (if (= cmd "--version") (print (veritVersion)) (if (= cmd "--update") (doUpdate) (if (< (argCount) 2) (doUsage) (let file (arg 1) (let src (readFile file) (let toks (tokenize src 0 "") (let mod (loadFile file (list)) (if (= cmd "tok") (print toks) (if (= cmd "ast") (print mod) (if (= cmd "show") (printMod mod 0) (if (= cmd "doc") (doDoc file) (if (= cmd "check") (doCheck mod file) (if (= cmd "build") (doBuild mod file (if (< 3 (argCount)) (arg 3) "a.out")) (if (= cmd "prove") (doProve mod file) (if (= cmd "run") (doRun mod file) (if (= cmd "test") (doRun mod file) (if (= cmd "emit") (doEmit mod file (if (< 3 (argCount)) (arg 3) "a.out.c")) (doUsage)))))))))))))))))))))
 
 (def readList (toks pos) (returns string) (requires true) (ensures true) (let args (readBegin toks (+ pos 2) "") (pair2 (str (readPos args)) (+ (+ "[\"list\"," (readNode args)) "]"))))
 
