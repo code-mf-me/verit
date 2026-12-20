@@ -132,6 +132,11 @@ Phase 3 adds one form:
 (provide jstr jnum jelem)
 ```
 
+The form may be qualified with the module name (`(reader-provide jstr ...)`),
+which is treated identically; the qualifier keeps the form's symbol unique per
+module so bootstrap compilers predating `provide` can build a multi-module
+program (they emit the form as an inert function).
+
 - `(provide ...)` is a top-level form listing exported def names. If a module
   has **no** `provide` form, *all* its defs export (backward compatible -
   today's programs are unchanged).

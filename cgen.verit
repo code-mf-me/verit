@@ -1,6 +1,6 @@
 (import "reader.verit")
 (import "check.verit")
-(provide cgenModule)
+(cgen-provide cgenModule)
 (def cgenMatchCmp (p et env fenv) (returns string) (requires true) (ensures true)
   (let pv (cgenE p env fenv)
     (if (= et "string") (+ "(strcmp(_mv, " (+ pv ") == 0)")) (+ "(_mv == " (+ pv ")")))))

@@ -1,6 +1,6 @@
 (import "reader.verit")
 (import "check.verit")
-(provide doProve)
+(prove-provide doProve)
 (def smtSort (t) (returns string) (requires true) (ensures true) (if (= t "float") "Real" "Int"))
 (def smtLit (t isReal) (returns string) (requires true) (ensures true) (if isReal (if (contains t ".") t (+ t ".0")) t))
 (def smtFlagsL (arr i self acc) (returns string) (requires true) (ensures true) (if (< i (jlen arr)) (smtFlagsL arr (+ i 1) self (smtFlags (jelem arr i) self acc)) acc))

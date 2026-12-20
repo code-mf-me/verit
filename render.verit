@@ -1,5 +1,5 @@
 (import "reader.verit")
-(provide printMod renderE renderF sliceCallsL)
+(render-provide printMod renderE renderF sliceCallsL)
 (def renderMatchR (clauses i acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen clauses))
     (let c (jelem clauses i)

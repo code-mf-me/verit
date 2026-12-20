@@ -1,6 +1,6 @@
 (import "reader.verit")
 (import "render.verit")
-(provide checkExports checkModR ctypeOf envGet envSet fenvBuild infer typeofB typeofE vname zipEnv)
+(check-provide checkExports checkModR ctypeOf envGet envSet fenvBuild infer typeofB typeofE vname zipEnv)
 (def typeofMatch (clauses i env fenv acc) (returns string) (requires true) (ensures true)
   (if (< i (jlen clauses))
     (let c (jelem clauses i)
