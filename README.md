@@ -33,6 +33,8 @@ To refresh an installed binary to the latest release later:
 ./verit-linux-x86_64 --update   # downloads the latest release and replaces itself
 ```
 
+Set `VERIT_UPDATE_URL` to override the download URL (defaults to the latest release).
+
 `verit build` and `verit run` still need a C toolchain (`cc`) on the machine;
 `check`, `ast`, and `show` work with the binary alone.
 
