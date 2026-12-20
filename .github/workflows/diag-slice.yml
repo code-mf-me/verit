@@ -1,0 +1,52 @@
+name: diag-slice
+
+on:
+  push:
+    branches:
+      - vibe/diag-slice-e6f98a
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dist/verit with release binary
+        run: |
+          mkdir -p dist
+          curl -fsSL https://github.com/code-mf-me/verit/releases/latest/download/verit-linux-x86_64 -o dist/verit.bootstrap
+          chmod +x dist/verit.bootstrap
+          dist/verit.bootstrap build cli.verit -o dist/verit
+          dist/verit --version
+      - name: Repro slice behavior
+        run: |
+          echo "== slice wordcount =="
+          dist/verit slice examples/wordcount/wordcount.verit count-words; echo "rc=$?"
+          echo "== slice unknown =="
+          dist/verit slice examples/wordcount/wordcount.verit nosuchsym; echo "rc=$?"
+          echo "== slice missing sym =="
+          dist/verit slice examples/wordcount/wordcount.verit; echo "rc=$?"
+          echo "== usage =="
+          dist/verit; echo "rc=$?"
+      - name: Repro cycA verit_null
+        run: |
+          mkdir -p /tmp/repro
+          printf '(import "cycB.verit")(def main () (returns int) (requires true) (ensures true) 0)\n' > /tmp/repro/cycA.verit
+          printf '(import "cycA.verit")(def a () (returns int) (requires true) (ensures true) 1)\n' > /tmp/repro/cycB.verit
+          dist/verit emit /tmp/repro/cycA.verit -o /tmp/repro/cycA.c || echo "emit rc=$?"
+          grep -n "verit_null" /tmp/repro/cycA.c || echo "no verit_null in cycA.c"
+          cp /tmp/repro/cycA.c dist/cycA.c || true
+      - name: Emit cli.verit C for analysis
+        run: |
+          dist/verit.bootstrap emit cli.verit -o dist/verit.c || echo "emit rc=$?"
+          ls -la dist/
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-out
+          path: |
+            dist/verit.c
+            dist/cycA.c
+          if-no-files-found: warn
