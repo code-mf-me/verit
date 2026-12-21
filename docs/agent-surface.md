@@ -188,3 +188,7 @@ Guarantees the toolchain owes the agent:
 - **Phase 3 (#66):** `(provide ...)`, cross-module contract checks, and the
   dogfood split of `cli.verit` per §4; `doc`/`slice` consume the split through
   the same module-prefixed views.
+- **Phase 4 (#73):** `verit surface <dir>` — the whole-directory view: provided
+  symbols, import edges, cross-module call edges, and violations
+  (`DUPLICATE_SYMBOL` / `EXPORT_PRIVATE` / `IMPORT_MISSING`), synthesized from
+  the same `doc`/`slice`/`provide` primitives an agent uses.
