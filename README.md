@@ -14,6 +14,8 @@ Early implementation (Linux):
 - `bin/verit` — CLI: `check`, `ast`, `show`, `build`, `run`.
 - `examples/` — hello world, terminal echo, file-based word count.
 - `docs/getting-started.md` — full hello-world instructions.
+- `docs/threat-model.md` — what `verit prove` trusts (Z3, parser → canonical AST, SMT translation), what is runtime-checked only, and the environment assumptions; inspired by Rattle's stated trusted base.
+- `skills/` — agent skills (Agent Skills format) teaching the `doc` → `slice` → edit → `check` loop; see `skills/README.md` and the design in `docs/agent-surface.md`.
 
 ## Install (Linux x86-64)
 
